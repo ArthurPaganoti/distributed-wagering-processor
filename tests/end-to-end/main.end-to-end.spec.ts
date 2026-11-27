@@ -62,4 +62,49 @@ describe('main', () => {
     expect(output).toContain('Invalid environment configuration');
     expect(output).toContain('POSTGRES_PORT');
   }, 30000);
+
+  it('refuses to start in production while authentication is disabled', async () => {
+    const applicationProcess = Bun.spawn(['bun', 'src/main.ts'], {
+      env: {
+        ...process.env,
+        ...testEnvironment,
+        PORT: applicationPort,
+        NODE_ENV: 'production',
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+
+    const exitCode = await applicationProcess.exited;
+    const output =
+      (await new Response(applicationProcess.stdout).text()) +
+      (await new Response(applicationProcess.stderr).text());
+
+    expect(exitCode).not.toBe(0);
+    expect(output).toContain('AuthenticationDisabledInProductionError');
+  }, 30000);
+
+  it('warns at startup that authentication is disabled', async () => {
+    const applicationProcess = Bun.spawn(['bun', 'src/main.ts'], {
+      env: {
+        ...process.env,
+        ...testEnvironment,
+        PORT: applicationPort,
+        LOG_LEVEL: 'info',
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+
+    await waitUntilListening(applicationPort);
+    applicationProcess.kill('SIGTERM');
+    await applicationProcess.exited;
+    const output =
+      (await new Response(applicationProcess.stdout).text()) +
+      (await new Response(applicationProcess.stderr).text());
+
+    expect(output).toContain(
+      'Authentication is disabled: every request is treated as a trusted caller',
+    );
+  }, 30000);
 });
