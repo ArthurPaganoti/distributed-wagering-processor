@@ -1,0 +1,170 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/health/live": {
+      "get": {
+        "description": "Verificação de liveness. Responde sem consultar nenhuma dependência externa, então só falha quando o próprio processo travou ou caiu. Rota aberta, não exige credenciais.",
+        "operationId": "HealthController_live",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "O processo está de pé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivenessResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Informa se o processo está de pé",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "description": "Verificação de readiness. Faz uma consulta no PostgreSQL e procura cada fila no SQS, com limite de dois segundos para cada verificação. Rota aberta, não exige credenciais.",
+        "operationId": "HealthController_ready",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Todas as dependências estão acessíveis e a aplicação pode receber tráfego",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                },
+                "example": {
+                  "status": "ready",
+                  "dependencies": [
+                    {
+                      "dependency": "postgres",
+                      "status": "up"
+                    },
+                    {
+                      "dependency": "sqs",
+                      "status": "up"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Pelo menos uma dependência está inacessível; o corpo da resposta diz qual e por quê",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                },
+                "example": {
+                  "status": "not_ready",
+                  "dependencies": [
+                    {
+                      "dependency": "postgres",
+                      "status": "up"
+                    },
+                    {
+                      "dependency": "sqs",
+                      "status": "down",
+                      "details": "Unreachable queues: wagering-events.fifo"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "summary": "Informa se o PostgreSQL e o SQS estão acessíveis",
+        "tags": [
+          "health"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Distributed Wagering Processor",
+    "description": "Processa as transações de apostas enviadas pelos provedores de jogos, mantendo o saldo das wallets e o ledger consistentes.",
+    "version": "1.0.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {
+      "LivenessResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "alive",
+            "enum": [
+              "alive"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "DependencyStatusResponse": {
+        "type": "object",
+        "properties": {
+          "dependency": {
+            "type": "string",
+            "example": "postgres"
+          },
+          "status": {
+            "type": "string",
+            "example": "up",
+            "enum": [
+              "up",
+              "down"
+            ]
+          },
+          "details": {
+            "type": "string",
+            "example": "Unreachable queues: wager-transactions.fifo"
+          }
+        },
+        "required": [
+          "dependency",
+          "status"
+        ]
+      },
+      "ReadinessResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "ready",
+            "enum": [
+              "ready",
+              "not_ready"
+            ]
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DependencyStatusResponse"
+            }
+          }
+        },
+        "required": [
+          "status",
+          "dependencies"
+        ]
+      }
+    }
+  }
+}
