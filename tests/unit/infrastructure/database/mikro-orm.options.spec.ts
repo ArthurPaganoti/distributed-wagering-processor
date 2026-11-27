@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 import { Migrator } from '@mikro-orm/migrations';
-import { createMikroOrmOptions, migrationsPath } from './mikro-orm.options.js';
+import {
+  createMikroOrmOptions,
+  migrationsPath,
+} from '../../../../infrastructure/database/mikro-orm.options.js';
 
 const database = {
   host: 'database-host',

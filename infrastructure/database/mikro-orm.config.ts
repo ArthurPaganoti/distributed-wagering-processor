@@ -1,6 +1,6 @@
-import { ApplicationConfiguration } from '../configuration/application-configuration.js';
+import { DatabaseConfiguration } from '../configuration/database/database-configuration.js';
 import { createMikroOrmOptions } from './mikro-orm.options.js';
 
 export default createMikroOrmOptions(
-  ApplicationConfiguration.fromEnvironment(process.env).database,
+  DatabaseConfiguration.fromEnvironment(process.env),
 );

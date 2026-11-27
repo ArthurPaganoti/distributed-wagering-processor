@@ -1,11 +1,11 @@
 import { Migrator } from '@mikro-orm/migrations';
 import { defineConfig, type Options } from '@mikro-orm/postgresql';
-import type { ApplicationConfiguration } from '../configuration/application-configuration.js';
+import type { DatabaseConfiguration } from '../configuration/database/database-configuration.js';
 
 export const migrationsPath = 'infrastructure/database/migrations';
 
 export function createMikroOrmOptions(
-  database: ApplicationConfiguration['database'],
+  database: DatabaseConfiguration,
 ): Options {
   return defineConfig({
     host: database.host,

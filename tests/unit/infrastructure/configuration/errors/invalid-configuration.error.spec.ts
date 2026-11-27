@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { InvalidConfigurationError } from './invalid-configuration.error.js';
+import { InvalidConfigurationError } from '../../../../../infrastructure/configuration/errors/invalid-configuration.error.js';
 
 describe('InvalidConfigurationError', () => {
   it('keeps the list of problems', () => {

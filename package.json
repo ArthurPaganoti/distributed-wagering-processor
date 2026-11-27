@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --type-aware src/ infrastructure/ tests/",
     "format": "prettier --write \"src/**/*.ts\" \"infrastructure/**/*.ts\" \"tests/**/*.ts\"",
-    "test": "bun test ./src ./infrastructure",
+    "test": "bun test ./tests/unit",
     "test:integration": "bun test ./tests/integration",
     "test:end-to-end": "bun test ./tests/end-to-end",
     "migration:create": "bun --bun --env-file=.env mikro-orm migration:create --blank",
