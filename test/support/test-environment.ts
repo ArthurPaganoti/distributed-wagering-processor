@@ -6,7 +6,7 @@ export const testEnvironment: Readonly<Record<string, string>> = {
   POSTGRES_PORT: '5432',
   POSTGRES_USER: 'wagering',
   POSTGRES_PASSWORD: 'wagering',
-  POSTGRES_DB: 'wagering',
+  POSTGRES_DB: 'wagering_test',
   AWS_REGION: 'us-east-1',
   AWS_ENDPOINT_URL: 'http://localhost:4566',
   AWS_ACCESS_KEY_ID: 'test',
