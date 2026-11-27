@@ -50,6 +50,23 @@ fila é uma entrada do contexto de apostas, e a outbox e o SQS ficam na infraest
 
 Detalhes: [docs/architecture/code-structure.md](docs/architecture/code-structure.md)
 
+## Money
+
+Todo valor em dinheiro é um `Money`, e nunca um `number`, que é ponto flutuante e erra centavos.
+Por dentro, o valor é um `bigint` em centavos (`"25.00"` vira `2500n`): exato, nativo e sem
+biblioteca. Como o sistema só soma e subtrai, não existe arredondamento.
+
+O valor entra e sai como string com duas casas (`{ "amount": "25.00", "currency": "BRL" }`).
+Entradas inválidas são rejeitadas, e não corrigidas: NaN, Infinity, notação científica, mais de
+duas casas, negativos e moedas fora do padrão ISO-4217. O `Money` é imutável e recusa operações
+entre moedas diferentes.
+
+No banco, valor e moeda ficam em colunas separadas, como o desafio permite: o valor em
+`NUMERIC(20,2)`, que é decimal exato, e a moeda em `CHAR(3)`. Na leitura, o valor volta como string
+e vira `Money` de novo, sem passar por `number` em nenhum momento.
+
+Detalhes: [docs/architecture/money.md](docs/architecture/money.md)
+
 ## Configuração
 
 Toda a configuração vem de variáveis de ambiente, listadas no `.env.example`. Um único `.env`

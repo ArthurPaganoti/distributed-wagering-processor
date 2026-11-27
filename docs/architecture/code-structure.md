@@ -71,8 +71,9 @@ O custo é pequeno: o build compila as duas pastas (`tsconfig.build.json`) e os 
 permitido, e só o módulo raiz e os pontos de entrada (`main.ts` e `export-openapi.ts`) fazem
 isso, para montar a aplicação.
 
-As pastas vão aparecendo conforme o código delas é escrito. Hoje já existem o `core/` (autenticação
-e Swagger) e o módulo `health/`; `wallet/` e `wagering/` nascem com o domínio.
+As pastas vão aparecendo conforme o código delas é escrito. Hoje já existem o `core/` (`Money`, erros
+de domínio, autenticação e Swagger) e o módulo `health/`; `wallet/` e `wagering/` nascem com o
+domínio.
 
 Dentro de cada pasta de `infrastructure/`, o arquivo `*.module.ts` fica na raiz da pasta, e o
 resto vai para subpastas conforme cresce: os erros em `errors/` e cada parte em uma pasta
