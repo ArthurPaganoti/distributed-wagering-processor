@@ -37,12 +37,16 @@ Detalhes: [docs/architecture/local-environment.md](docs/architecture/local-envir
 
 ## Estrutura do código
 
-Arquitetura hexagonal, organizada nas camadas do DDD. Em `src/` ficam o domínio, os casos de uso
-e a entrada HTTP (`presentation/`). Em `infrastructure/`, na raiz do projeto, fica tudo o que fala
+Arquitetura hexagonal, organizada nas camadas do DDD e por contexto de negócio. Em `src/modules/`
+fica um módulo por contexto (`wallet/`, `wagering/` e `health/`), cada um com domínio, casos de
+uso e entrada (`presentation/`). Em `src/core/` fica o que todos compartilham, como o `Money`, a
+autenticação e o Swagger. Em `infrastructure/`, na raiz do projeto, fica tudo o que fala
 com o mundo de fora: banco, filas e configuração.
 
-A regra que importa é a das dependências: o domínio não importa nada de fora, e só o módulo raiz
-e o `main.ts` importam da infraestrutura, para montar a aplicação.
+A regra que importa é a das dependências: o domínio não importa nada de fora, o `core/` não
+conhece nenhum módulo, `wallet/` não conhece `wagering/`, e só o módulo raiz e os pontos de entrada
+importam da infraestrutura, para montar a aplicação. Mensageria não é um módulo: o consumidor da
+fila é uma entrada do contexto de apostas, e a outbox e o SQS ficam na infraestrutura.
 
 Detalhes: [docs/architecture/code-structure.md](docs/architecture/code-structure.md)
 

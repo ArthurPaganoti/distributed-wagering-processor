@@ -38,14 +38,16 @@ Os detalhes estão em [banco de dados e migrations](../architecture/database-and
 
 | O que | Onde |
 |---|---|
-| Regras de negócio | `src/domain/` |
-| Casos de uso e portas | `src/application/` |
-| Controllers e DTOs | `src/presentation/` |
+| Regras de negócio de um contexto | `src/modules/<contexto>/domain/` |
+| Casos de uso e portas de um contexto | `src/modules/<contexto>/application/` |
+| Controllers, DTOs e consumidores de fila | `src/modules/<contexto>/presentation/` |
+| O que é compartilhado entre contextos | `src/core/` |
 | Banco, filas, configuração, autenticação | `infrastructure/`, com o `*.module.ts` na raiz de cada pasta e o resto em subpastas, como `errors/` |
-| Testes de unidade | `tests/unit/`, no mesmo caminho do arquivo testado |
+| Testes de unidade | `tests/unit/`, no mesmo caminho do arquivo testado, sem o `src/` na frente |
 | Testes com containers | `tests/integration/` e `tests/end-to-end/` |
 
-O domínio e os casos de uso nunca importam nada de `infrastructure/`. A explicação completa está
+O domínio e os casos de uso nunca importam nada de `infrastructure/`, o `core/` não importa
+nenhum módulo, e `wallet/` não importa `wagering/`. A explicação completa está
 em [estrutura do código](../architecture/code-structure.md).
 
 ## Regras de código

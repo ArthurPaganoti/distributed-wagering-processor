@@ -39,9 +39,9 @@ Segue a mesma arquitetura do resto do projeto:
 
 | Peça | Onde fica | Papel |
 |---|---|---|
-| `DependencyHealthCheckPort` | `src/application/ports/` | Contrato de uma verificação: o nome da dependência e o resultado |
-| `CheckReadinessUseCase` | `src/application/use-cases/` | Roda todas as verificações juntas, com o limite de tempo, e decide se está pronto |
-| `HealthController` | `src/presentation/http/health/` | As duas rotas e o status HTTP |
+| `DependencyHealthCheckPort` | `src/modules/health/application/ports/` | Contrato de uma verificação: o nome da dependência e o resultado |
+| `CheckReadinessUseCase` | `src/modules/health/application/use-cases/` | Roda todas as verificações juntas, com o limite de tempo, e decide se está pronto |
+| `HealthController` | `src/modules/health/presentation/http/` | As duas rotas e o status HTTP |
 | `DatabaseHealthCheck` | `infrastructure/database/` | Faz um `SELECT 1` no Postgres |
 | `QueueHealthCheck` | `infrastructure/messaging/` | Procura cada fila no SQS e lista as que não encontrou |
 | `HealthModule` | `infrastructure/health/` | Junta as verificações e entrega para o caso de uso |
