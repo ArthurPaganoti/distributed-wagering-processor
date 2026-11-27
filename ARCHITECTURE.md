@@ -18,6 +18,8 @@
    - [2.3 Filas](#23-filas)
    - [2.4 Versões e portas](#24-versões-e-portas)
    - [2.5 Limitações](#25-limitações)
+3. [Estrutura do código](#3-estrutura-do-código)
+4. [Configuração](#4-configuração)
 
 ---
 
@@ -302,3 +304,68 @@ As portas são as padrão. Se alguma estiver ocupada, dá para trocar com `POSTG
   verdade é o Postgres.
 - **As senhas locais são fixas** (`test`/`test` e `wagering`/`wagering`). Servem só para
   desenvolvimento.
+
+---
+
+## 3. Estrutura do código
+
+O projeto segue a arquitetura hexagonal (ports and adapters). A ideia é deixar as regras de
+negócio no centro, sem saber nada de banco, fila ou framework, e colocar os detalhes técnicos
+nas bordas.
+
+```
+src/
+  domain/           regras de negócio puras: Money, Wallet, WagerTransaction, ledger
+  application/      casos de uso e as portas (interfaces) que eles precisam
+  infrastructure/   implementações técnicas: banco, SQS, configuração, logs
+  interface/        entrada HTTP: controllers e DTOs
+  root.module.ts    módulo raiz do NestJS, que junta tudo
+  main.ts           sobe a aplicação
+```
+
+As pastas vão aparecendo conforme o código delas é escrito.
+
+O módulo raiz se chama `RootModule`, e não `ApplicationModule`, para não confundir com a
+pasta `application/`, que no hexagonal é a camada dos casos de uso.
+
+---
+
+## 4. Configuração
+
+Toda a configuração vem de variáveis de ambiente. O arquivo `.env.example` lista todas elas, já
+com valores que funcionam no ambiente local. Para começar, basta copiar:
+
+```bash
+cp .env.example .env
+```
+
+Um único `.env` serve para o Docker Compose e para a aplicação, porque os dois leem esse
+arquivo automaticamente. Assim, a porta do Postgres, por exemplo, é definida num lugar só.
+
+**A aplicação valida tudo ao iniciar.** Se faltar uma variável ou algum valor estiver errado,
+ela não sobe e mostra todos os problemas de uma vez:
+
+```
+Invalid environment configuration: POSTGRES_PORT: Invalid input: expected number, received NaN
+```
+
+É melhor falhar logo na largada do que descobrir o problema depois, com um erro confuso de
+conexão no meio de uma transação.
+
+A validação usa o **Zod**. Ele é simples, já entrega os tipos do TypeScript a partir do schema
+e mostra mensagens de erro claras.
+
+**O que tem valor padrão e o que não tem:**
+
+- `NODE_ENV`, `PORT` e `LOG_LEVEL` têm padrão (`development`, `3000` e `info`), porque não fazem
+  mal se ficarem com o valor comum.
+- Endereços, credenciais e nomes de filas são obrigatórios. Um padrão escondido aqui poderia
+  fazer a aplicação conectar no banco errado sem ninguém perceber.
+- `AWS_ENDPOINT_URL` é opcional. Localmente aponta para o MiniStack; sem ele, o SDK usa a AWS
+  de verdade.
+- `AUTH_MODE` por enquanto só aceita `disabled`, já que a autenticação não foi implementada
+  (seção 1).
+
+O código da configuração fica em `src/infrastructure/configuration/`. O resto da aplicação
+recebe um objeto `ApplicationConfiguration` já validado e tipado, e não lê `process.env`
+diretamente.

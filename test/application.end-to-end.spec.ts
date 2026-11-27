@@ -2,14 +2,16 @@ import { afterEach, beforeEach, describe, it } from 'bun:test';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { ApplicationModule } from '../src/application.module.js';
+import { RootModule } from '../src/root.module.js';
+import { applyTestEnvironment } from './support/test-environment.js';
 
 describe('Application', () => {
   let application: INestApplication;
 
   beforeEach(async () => {
+    applyTestEnvironment();
     const testingModule = await Test.createTestingModule({
-      imports: [ApplicationModule],
+      imports: [RootModule],
     }).compile();
 
     application = testingModule.createNestApplication();
