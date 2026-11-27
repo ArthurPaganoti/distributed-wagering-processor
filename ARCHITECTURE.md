@@ -311,24 +311,36 @@ As portas são as padrão. Se alguma estiver ocupada, dá para trocar com `POSTG
 
 ## 3. Estrutura do código
 
-O projeto segue a arquitetura hexagonal (ports and adapters). A ideia é deixar as regras de
-negócio no centro, sem saber nada de banco, fila ou framework, e colocar os detalhes técnicos
-nas bordas.
+O projeto segue a arquitetura hexagonal (ports and adapters), organizada nas quatro camadas
+clássicas do DDD. A ideia é deixar as regras de negócio no centro, sem saber nada de banco, fila
+ou framework, e colocar os detalhes técnicos nas bordas.
 
 ```
 src/
   domain/           regras de negócio puras: Money, Wallet, WagerTransaction, ledger
   application/      casos de uso e as portas (interfaces) que eles precisam
+  presentation/     entrada HTTP: controllers e DTOs
   infrastructure/   implementações técnicas: banco, SQS, configuração, logs
-  interface/        entrada HTTP: controllers e DTOs
   root.module.ts    módulo raiz do NestJS, que junta tudo
   main.ts           sobe a aplicação
 ```
 
+A regra que vale é a das dependências: o domínio não importa nada de fora, os casos de uso
+dependem só do domínio e das portas, e a infraestrutura implementa essas portas. A
+localização das pastas não muda essa regra, mas deixa ela fácil de enxergar.
+
 As pastas vão aparecendo conforme o código delas é escrito.
 
-O módulo raiz se chama `RootModule`, e não `ApplicationModule`, para não confundir com a
-pasta `application/`, que no hexagonal é a camada dos casos de uso.
+Algumas escolhas de nome e lugar:
+
+- **`presentation/`, e não `interface/`.** É o nome clássico dessa camada no DDD e não confunde
+  com `interface` do TypeScript.
+- **`infrastructure/` fica dentro de `src/`.** Também considerei deixar essa pasta na raiz do
+  projeto, separada do resto. Ela continuaria sendo código da aplicação, só que fora do lugar
+  onde o NestJS espera todo o código. Isso exigiria mudar o build, o `tsconfig` e os imports,
+  sem nenhum ganho de arquitetura.
+- **`RootModule`, e não `ApplicationModule`.** Assim o módulo raiz não se confunde com a pasta
+  `application/`, que é a camada dos casos de uso.
 
 ---
 
