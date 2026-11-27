@@ -20,4 +20,11 @@ Explicação detalhada de cada parte do projeto. O resumo das decisões fica no
 | [Estrutura do código](architecture/code-structure.md) | Arquitetura hexagonal, camadas e pastas |
 | [Configuração](architecture/configuration.md) | Variáveis de ambiente e validação na inicialização |
 | [Banco de dados e migrations](architecture/database-and-migrations.md) | MikroORM e migrations reversíveis |
+| [Health checks e documentação da API](architecture/health-and-api-documentation.md) | `/health/live`, `/health/ready` e o Swagger |
 | [Testes](architecture/testing.md) | Testes de unidade, integração e end-to-end |
+
+## API
+
+| Documento | Conteúdo |
+|---|---|
+| [Swagger](swagger/readme.md) | Como ver e gerar de novo a especificação OpenAPI |

@@ -15,6 +15,7 @@ infrastructure/
   authentication/
   configuration/
   database/
+  health/
   messaging/
 tests/
   unit/

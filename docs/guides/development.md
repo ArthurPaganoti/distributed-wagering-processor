@@ -14,6 +14,7 @@ Como trabalhar no projeto no dia a dia.
 | `bun run test` | Testes de unidade |
 | `bun run test:integration` | Testes de integração, com Postgres e MiniStack de verdade |
 | `bun run test:end-to-end` | Testes da aplicação inteira subindo |
+| `bun run openapi:export` | Gera de novo o `docs/swagger/openapi.json` |
 | `bun run migration:create --name=nome_da_migration` | Cria uma migration nova, vazia |
 | `bun run migration:up` | Aplica as migrations pendentes |
 | `bun run migration:down` | Desfaz a última migration |
@@ -53,6 +54,10 @@ em [estrutura do código](../architecture/code-structure.md).
 - Nomes em inglês e sem abreviação: `transaction`, e não `tx`; `repository`, e não `repo`.
 - Nomes de arquivos sempre em minúsculo.
 - Testes cobrindo todos os casos e todos os métodos, inclusive os de erro.
+- Toda rota documentada no Swagger: resumo, descrição e uma descrição para cada status que ela
+  pode responder, com os textos em português. Os valores que a API devolve (como `ready` ou
+  `down`) continuam em inglês, porque fazem parte do contrato. Depois de mudar uma rota, rode
+  `bun run openapi:export`.
 - Toda decisão técnica nova é documentada em `docs/architecture/` e resumida no
   `ARCHITECTURE.md`.
 

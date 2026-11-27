@@ -1,0 +1,83 @@
+# Health checks e documentação da API
+
+## Health checks
+
+São duas rotas, separadas como o desafio pede:
+
+| Rota | Pergunta que responde | O que verifica |
+|---|---|---|
+| `GET /health/live` | O processo está de pé? | Nada externo. Se responde, está vivo |
+| `GET /health/ready` | Dá para receber tráfego? | Uma consulta no Postgres e a existência das três filas no SQS |
+
+A separação importa porque cada uma serve para uma decisão diferente. Se o `live` falha, o
+orquestrador reinicia o processo. Se só o `ready` falha, o processo está bem, mas uma dependência
+não; aí o certo é parar de mandar tráfego e esperar, não reiniciar.
+
+O `ready` responde `200` quando tudo está de pé e `503` quando algo caiu. O corpo sempre diz qual
+dependência está com problema e por quê:
+
+```json
+{
+  "status": "not_ready",
+  "dependencies": [
+    { "dependency": "postgres", "status": "up" },
+    { "dependency": "sqs", "status": "down", "details": "Unreachable queues: wagering-events.fifo" }
+  ]
+}
+```
+
+Cada verificação tem dois segundos para responder. As duas rodam ao mesmo tempo, então o `ready`
+nunca demora mais que isso, mesmo com uma dependência travada. Uma dependência que não responde a
+tempo conta como fora do ar.
+
+As duas rotas são abertas, sem autenticação, como o desafio pede. Elas usam o `@Public()` (veja
+[autenticação](authentication.md)).
+
+### Como está organizado
+
+Segue a mesma arquitetura do resto do projeto:
+
+| Peça | Onde fica | Papel |
+|---|---|---|
+| `DependencyHealthCheckPort` | `src/application/ports/` | Contrato de uma verificação: o nome da dependência e o resultado |
+| `CheckReadinessUseCase` | `src/application/use-cases/` | Roda todas as verificações juntas, com o limite de tempo, e decide se está pronto |
+| `HealthController` | `src/presentation/http/health/` | As duas rotas e o status HTTP |
+| `DatabaseHealthCheck` | `infrastructure/database/` | Faz um `SELECT 1` no Postgres |
+| `QueueHealthCheck` | `infrastructure/messaging/` | Procura cada fila no SQS e lista as que não encontrou |
+| `HealthModule` | `infrastructure/health/` | Junta as verificações e entrega para o caso de uso |
+
+Não usei o `@nestjs/terminus`. Ele resolveria, mas colocaria a regra de "pronto ou não" dentro de
+uma biblioteca do framework. Com a porta própria, a regra fica na camada de aplicação, é testada
+sem o Nest e cada nova dependência é só mais uma implementação da porta.
+
+## Documentação da API (Swagger)
+
+A especificação OpenAPI é gerada a partir do próprio código, com o `@nestjs/swagger`, o pacote
+oficial do Nest. Os controllers e as classes de resposta descrevem as rotas, então a documentação
+nunca fica desatualizada em relação ao código.
+
+| Onde | O que tem |
+|---|---|
+| `http://localhost:3000/docs` | A página do Swagger, para ler e testar a API pelo navegador |
+| `http://localhost:3000/docs-json` | A especificação em JSON |
+| `docs/swagger/openapi.json` | A mesma especificação, versionada no repositório |
+
+O arquivo versionado permite consultar a API sem subir a aplicação. Para gerar de novo depois de
+mudar alguma rota:
+
+```bash
+bun run openapi:export
+```
+
+Dois testes garantem que a documentação continua boa:
+
+- **Toda rota documentada.** Cada rota precisa de resumo, descrição e uma descrição para cada
+  status que pode responder. Se alguém criar uma rota sem isso, o teste falha.
+- **Arquivo em dia.** O teste compara a especificação gerada com o `docs/swagger/openapi.json`. Se
+  alguém mudar a API e esquecer de exportar, o teste falha.
+
+Os textos da documentação (resumos e descrições) ficam em português. Os nomes de campos e os
+valores que a API devolve ficam em inglês, como no resto do código.
+
+A página do Swagger é aberta, como os health checks. Ela não passa pelo guard de autenticação,
+porque é servida direto pelo `@nestjs/swagger`, fora dos controllers.

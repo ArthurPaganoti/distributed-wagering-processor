@@ -70,6 +70,19 @@ ao mesmo tempo.
 
 Detalhes: [docs/architecture/database-and-migrations.md](docs/architecture/database-and-migrations.md)
 
+## Health checks e documentação da API
+
+`GET /health/live` diz se o processo está de pé, sem consultar nada externo. `GET /health/ready`
+consulta o Postgres e confere se as três filas existem, com dois segundos de limite para cada um, e
+responde `503` dizendo qual dependência caiu. As duas rotas são abertas. A regra de "pronto ou não"
+fica num caso de uso da camada de aplicação, e cada dependência é uma implementação de uma porta.
+
+A especificação OpenAPI é gerada a partir do código, com o `@nestjs/swagger`. Ela fica em `/docs`
+com a aplicação rodando e versionada em `docs/swagger/openapi.json`. Os testes falham se alguma
+rota ficar sem descrição ou se o arquivo versionado ficar desatualizado.
+
+Detalhes: [docs/architecture/health-and-api-documentation.md](docs/architecture/health-and-api-documentation.md)
+
 ## Testes
 
 Três grupos: unidade, integração e end-to-end. Nada de banco ou fila é substituído por mock; os
