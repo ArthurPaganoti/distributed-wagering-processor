@@ -2,7 +2,7 @@ import type { MikroORM } from '@mikro-orm/postgresql';
 import {
   DependencyHealthCheckPort,
   type DependencyHealthReport,
-} from '../../src/application/ports/dependency-health-check.port.js';
+} from '../../src/modules/health/application/ports/dependency-health-check.port.js';
 
 export class DatabaseHealthCheck extends DependencyHealthCheckPort {
   readonly dependency = 'postgres';

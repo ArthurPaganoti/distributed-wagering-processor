@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Test } from '@nestjs/testing';
-import { ProviderIdentityPort } from '../../../../src/application/ports/provider-identity.port.js';
+import { ProviderIdentityPort } from '../../../../src/core/application/ports/provider-identity.port.js';
 import { ConfigurationModule } from '../../../../infrastructure/configuration/configuration.module.js';
 import { AuthenticationDisabledInProductionError } from '../../../../infrastructure/authentication/errors/authentication-disabled-in-production.error.js';
 import { AuthenticationModule } from '../../../../infrastructure/authentication/authentication.module.js';

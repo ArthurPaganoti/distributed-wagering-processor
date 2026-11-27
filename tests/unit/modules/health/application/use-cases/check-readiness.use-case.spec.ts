@@ -2,11 +2,11 @@ import { describe, expect, it } from 'bun:test';
 import {
   DependencyHealthCheckPort,
   type DependencyHealthReport,
-} from '../../../../src/application/ports/dependency-health-check.port.js';
+} from '../../../../../../src/modules/health/application/ports/dependency-health-check.port.js';
 import {
   CheckReadinessUseCase,
   defaultHealthCheckTimeoutInMilliseconds,
-} from '../../../../src/application/use-cases/check-readiness.use-case.js';
+} from '../../../../../../src/modules/health/application/use-cases/check-readiness.use-case.js';
 
 class FixedHealthCheck extends DependencyHealthCheckPort {
   constructor(

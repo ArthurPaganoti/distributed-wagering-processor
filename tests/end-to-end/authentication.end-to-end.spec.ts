@@ -12,9 +12,9 @@ import request from 'supertest';
 import {
   type CallerIdentity,
   ProviderIdentityPort,
-} from '../../src/application/ports/provider-identity.port.js';
-import { Public } from '../../src/presentation/http/authentication/public.decorator.js';
-import { RequiredScopes } from '../../src/presentation/http/authentication/required-scopes.decorator.js';
+} from '../../src/core/application/ports/provider-identity.port.js';
+import { Public } from '../../src/core/presentation/http/authentication/public.decorator.js';
+import { RequiredScopes } from '../../src/core/presentation/http/authentication/required-scopes.decorator.js';
 import { RootModule } from '../../src/root.module.js';
 import { createTestObjectRelationalMapper } from '../support/test-database.js';
 import { applyTestEnvironment } from '../support/test-environment.js';

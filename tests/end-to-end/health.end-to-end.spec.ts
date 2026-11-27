@@ -12,7 +12,7 @@ import request from 'supertest';
 import {
   type CallerIdentity,
   ProviderIdentityPort,
-} from '../../src/application/ports/provider-identity.port.js';
+} from '../../src/core/application/ports/provider-identity.port.js';
 import { RootModule } from '../../src/root.module.js';
 import { createTestObjectRelationalMapper } from '../support/test-database.js';
 import { applyTestEnvironment } from '../support/test-environment.js';

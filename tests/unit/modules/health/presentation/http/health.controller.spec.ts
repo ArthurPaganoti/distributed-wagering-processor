@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import type { Response } from 'express';
-import type { DependencyHealthReport } from '../../../../../src/application/ports/dependency-health-check.port.js';
+import type { DependencyHealthReport } from '../../../../../../src/modules/health/application/ports/dependency-health-check.port.js';
 import {
   CheckReadinessUseCase,
   type ReadinessResult,
-} from '../../../../../src/application/use-cases/check-readiness.use-case.js';
-import { HealthController } from '../../../../../src/presentation/http/health/health.controller.js';
+} from '../../../../../../src/modules/health/application/use-cases/check-readiness.use-case.js';
+import { HealthController } from '../../../../../../src/modules/health/presentation/http/health.controller.js';
 
 class FixedReadiness extends CheckReadinessUseCase {
   constructor(private readonly result: ReadinessResult) {

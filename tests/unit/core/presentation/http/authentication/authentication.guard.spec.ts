@@ -10,13 +10,13 @@ import {
   type AuthenticationRequest,
   type CallerIdentity,
   ProviderIdentityPort,
-} from '../../../../../src/application/ports/provider-identity.port.js';
+} from '../../../../../../src/core/application/ports/provider-identity.port.js';
 import {
   type AuthenticatedRequest,
   AuthenticationGuard,
-} from '../../../../../src/presentation/http/authentication/authentication.guard.js';
-import { Public } from '../../../../../src/presentation/http/authentication/public.decorator.js';
-import { RequiredScopes } from '../../../../../src/presentation/http/authentication/required-scopes.decorator.js';
+} from '../../../../../../src/core/presentation/http/authentication/authentication.guard.js';
+import { Public } from '../../../../../../src/core/presentation/http/authentication/public.decorator.js';
+import { RequiredScopes } from '../../../../../../src/core/presentation/http/authentication/required-scopes.decorator.js';
 
 class FixedProviderIdentity extends ProviderIdentityPort {
   readonly receivedRequests: AuthenticationRequest[] = [];

@@ -6,8 +6,8 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { CheckReadinessUseCase } from '../../../application/use-cases/check-readiness.use-case.js';
-import { Public } from '../authentication/public.decorator.js';
+import { CheckReadinessUseCase } from '../../application/use-cases/check-readiness.use-case.js';
+import { Public } from '../../../../core/presentation/http/authentication/public.decorator.js';
 import { LivenessResponse, ReadinessResponse } from './health.responses.js';
 
 @ApiTags('health')

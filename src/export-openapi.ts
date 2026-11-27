@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import { RootModule } from './root.module.js';
-import { createOpenApiDocument } from './presentation/http/openapi/openapi-document.js';
+import { createOpenApiDocument } from './core/presentation/http/openapi/openapi-document.js';
 
 export const exportedOpenApiDocumentPath = 'docs/swagger/openapi.json';
 

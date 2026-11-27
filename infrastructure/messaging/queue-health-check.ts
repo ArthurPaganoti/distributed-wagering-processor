@@ -2,7 +2,7 @@ import { GetQueueUrlCommand, type SQSClient } from '@aws-sdk/client-sqs';
 import {
   DependencyHealthCheckPort,
   type DependencyHealthReport,
-} from '../../src/application/ports/dependency-health-check.port.js';
+} from '../../src/modules/health/application/ports/dependency-health-check.port.js';
 
 export class QueueHealthCheck extends DependencyHealthCheckPort {
   readonly dependency = 'sqs';

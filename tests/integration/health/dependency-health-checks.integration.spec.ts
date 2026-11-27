@@ -6,7 +6,7 @@ import { DatabaseHealthCheck } from '../../../infrastructure/database/database-h
 import { createMikroOrmOptions } from '../../../infrastructure/database/mikro-orm.options.js';
 import { createQueueClient } from '../../../infrastructure/messaging/create-queue-client.js';
 import { QueueHealthCheck } from '../../../infrastructure/messaging/queue-health-check.js';
-import { CheckReadinessUseCase } from '../../../src/application/use-cases/check-readiness.use-case.js';
+import { CheckReadinessUseCase } from '../../../src/modules/health/application/use-cases/check-readiness.use-case.js';
 import { createTestObjectRelationalMapper } from '../../support/test-database.js';
 import { testEnvironment } from '../../support/test-environment.js';
 

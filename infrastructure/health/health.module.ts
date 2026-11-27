@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MikroORM } from '@mikro-orm/postgresql';
 import { SQSClient } from '@aws-sdk/client-sqs';
-import { dependencyHealthChecksToken } from '../../src/application/ports/dependency-health-check.port.js';
+import { dependencyHealthChecksToken } from '../../src/modules/health/application/ports/dependency-health-check.port.js';
 import { AwsConfiguration } from '../configuration/aws/aws-configuration.js';
 import { DatabaseHealthCheck } from '../database/database-health-check.js';
 import { MessagingModule } from '../messaging/messaging.module.js';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { authorizationScopes } from '../../../../src/application/ports/provider-identity.port.js';
+import { authorizationScopes } from '../../../../src/core/application/ports/provider-identity.port.js';
 import {
   DisabledProviderIdentityAdapter,
   trustedCallerSubject,

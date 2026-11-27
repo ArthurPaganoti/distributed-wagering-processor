@@ -13,7 +13,7 @@ import request from 'supertest';
 import {
   createOpenApiDocument,
   serveOpenApiDocument,
-} from '../../src/presentation/http/openapi/openapi-document.js';
+} from '../../src/core/presentation/http/openapi/openapi-document.js';
 import { RootModule } from '../../src/root.module.js';
 import { createTestObjectRelationalMapper } from '../support/test-database.js';
 import {

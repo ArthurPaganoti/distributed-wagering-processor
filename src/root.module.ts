@@ -7,10 +7,10 @@ import { HealthModule } from '../infrastructure/health/health.module.js';
 import {
   type DependencyHealthCheckPort,
   dependencyHealthChecksToken,
-} from './application/ports/dependency-health-check.port.js';
-import { CheckReadinessUseCase } from './application/use-cases/check-readiness.use-case.js';
-import { AuthenticationGuard } from './presentation/http/authentication/authentication.guard.js';
-import { HealthController } from './presentation/http/health/health.controller.js';
+} from './modules/health/application/ports/dependency-health-check.port.js';
+import { CheckReadinessUseCase } from './modules/health/application/use-cases/check-readiness.use-case.js';
+import { AuthenticationGuard } from './core/presentation/http/authentication/authentication.guard.js';
+import { HealthController } from './modules/health/presentation/http/health.controller.js';
 
 @Module({
   imports: [

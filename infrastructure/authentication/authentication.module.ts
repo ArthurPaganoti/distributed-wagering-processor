@@ -1,5 +1,5 @@
 import { Logger, Module } from '@nestjs/common';
-import { ProviderIdentityPort } from '../../src/application/ports/provider-identity.port.js';
+import { ProviderIdentityPort } from '../../src/core/application/ports/provider-identity.port.js';
 import { ApplicationConfiguration } from '../configuration/application/application-configuration.js';
 import { createProviderIdentityAdapter } from './create-provider-identity-adapter.js';
 

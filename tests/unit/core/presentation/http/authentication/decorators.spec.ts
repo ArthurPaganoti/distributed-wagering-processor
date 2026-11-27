@@ -3,11 +3,11 @@ import { Reflector } from '@nestjs/core';
 import {
   Public,
   publicRouteMetadataKey,
-} from '../../../../../src/presentation/http/authentication/public.decorator.js';
+} from '../../../../../../src/core/presentation/http/authentication/public.decorator.js';
 import {
   RequiredScopes,
   requiredScopesMetadataKey,
-} from '../../../../../src/presentation/http/authentication/required-scopes.decorator.js';
+} from '../../../../../../src/core/presentation/http/authentication/required-scopes.decorator.js';
 
 class DecoratedController {
   @Public()
