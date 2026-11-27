@@ -40,8 +40,8 @@ Os detalhes estão em [banco de dados e migrations](../architecture/database-and
 | Regras de negócio | `src/domain/` |
 | Casos de uso e portas | `src/application/` |
 | Controllers e DTOs | `src/presentation/` |
-| Banco, filas, configuração | `infrastructure/` |
-| Testes de unidade | Ao lado do arquivo testado, como `*.spec.ts` |
+| Banco, filas, configuração, autenticação | `infrastructure/`, com o `*.module.ts` na raiz de cada pasta e o resto em subpastas, como `errors/` |
+| Testes de unidade | `tests/unit/`, no mesmo caminho do arquivo testado |
 | Testes com containers | `tests/integration/` e `tests/end-to-end/` |
 
 O domínio e os casos de uso nunca importam nada de `infrastructure/`. A explicação completa está

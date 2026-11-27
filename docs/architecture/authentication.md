@@ -104,7 +104,7 @@ da entrada HTTP, porque as duas entradas chamam o **mesmo use case**.
 ```mermaid
 flowchart LR
     subgraph HTTP["Entrada HTTP"]
-        H1["Controller"] --> H2["AuthGuard<br/>(token + scope)"]
+        H1["Controller"] --> H2["AuthenticationGuard<br/>(token + scope)"]
     end
 
     subgraph FILA["Entrada SQS"]
@@ -127,57 +127,74 @@ A fila pula a **autenticação**, mas não pula a **regra de negócio**.
 ## Ponto de extensão no código
 
 A autenticação precisa poder entrar depois **sem mexer em controllers nem em use cases**. Para
-isso, o código vai ter uma porta explícita, no estilo *ports & adapters*. Essas peças ainda não
-existem: entram junto com os health checks, que precisam do `@Public()`.
+isso, o código tem uma porta explícita, no estilo *ports & adapters*, e um guard que passa por
+todas as rotas.
 
 ```mermaid
 classDiagram
     direction LR
 
     class ProviderIdentityPort {
-        <<interface>>
+        <<abstract>>
         +authenticate(request) Promise~CallerIdentity~
     }
 
     class CallerIdentity {
         +subject: string
         +providerId?: string
-        +scopes: ReadonlySet~string~
+        +scopes: ReadonlySet~AuthorizationScope~
     }
 
-    class NoopProviderIdentityAdapter
+    class DisabledProviderIdentityAdapter
     class KeycloakJwtIdentityAdapter
 
-    class AuthGuard {
-        +canActivate(ctx) boolean
+    class AuthenticationGuard {
+        +canActivate(context) boolean
     }
 
-    ProviderIdentityPort <|.. NoopProviderIdentityAdapter : atual
-    ProviderIdentityPort <|.. KeycloakJwtIdentityAdapter : futuro
-    AuthGuard --> ProviderIdentityPort
+    ProviderIdentityPort <|-- DisabledProviderIdentityAdapter : atual
+    ProviderIdentityPort <|-- KeycloakJwtIdentityAdapter : futuro
+    AuthenticationGuard --> ProviderIdentityPort
     ProviderIdentityPort ..> CallerIdentity
 ```
 
-| Peça | Papel |
+| Peça | Onde fica | Papel |
+|---|---|---|
+| `ProviderIdentityPort` | `src/application/ports/` | Contrato: dada a requisição, devolve quem está chamando, ou nada se não for possível identificar |
+| `DisabledProviderIdentityAdapter` | `infrastructure/authentication/` | **Implementação atual** (`AUTH_MODE=disabled`). Trata toda requisição como chamador confiável, sem `providerId` vinculado e com todos os scopes |
+| `KeycloakJwtIdentityAdapter` | ainda não existe | **Implementação futura.** Valida o JWT via JWKS e extrai `provider_id` e `scope` |
+| `AuthenticationGuard` | `src/presentation/http/authentication/` | Guard global do NestJS. Chama a porta, confere os scopes da rota e anexa a identidade à requisição |
+| `@Public()` | `src/presentation/http/authentication/` | Marca rotas abertas, que o guard deixa passar sem pedir identidade |
+| `@RequiredScopes()` | `src/presentation/http/authentication/` | Diz quais scopes uma rota (ou um controller inteiro) exige |
+
+Como o guard se comporta:
+
+| Situação | Resposta |
 |---|---|
-| `ProviderIdentityPort` | Contrato: dada a requisição, devolve quem está chamando |
-| `NoopProviderIdentityAdapter` | **Implementação usada enquanto a autenticação estiver desligada** (`AUTH_MODE=disabled`). Devolve uma identidade confiável, sem `providerId` vinculado e com todos os scopes |
-| `KeycloakJwtIdentityAdapter` | **Implementação futura.** Valida o JWT via JWKS e extrai `provider_id` e `scope` |
-| `AuthGuard` | Guard global do NestJS. Chama a porta, confere o scope da rota e anexa a identidade à requisição |
-| `@Public()` | Libera as rotas abertas (`/health/live` e `/health/ready`) |
+| Rota com `@Public()` | Passa, sem consultar a porta |
+| A porta não identifica o chamador | `401` com o código `AUTH_UNAUTHENTICATED` |
+| Falta algum scope exigido pela rota | `403` com o código `AUTH_FORBIDDEN`, listando os scopes que faltam |
+| Tudo certo | Passa, com a identidade anexada à requisição |
+
+Com a autenticação desligada, toda requisição passa, porque o adapter atual sempre devolve um
+chamador com todos os scopes. Os testes trocam o adapter por versões que recusam o chamador
+para provar que o `401` e o `403` funcionam de verdade.
 
 O vínculo da identidade com o provedor fica no **use case**, não no guard:
 
-- com o adapter no-op, `providerId` vem `undefined` e o vínculo não é exigido;
+- com o adapter atual, `providerId` vem `undefined` e o vínculo não é exigido;
 - com o adapter Keycloak, o vínculo passa a valer sozinho, sem mudar o use case.
 
 Para ligar a autenticação de verdade, basta subir o Keycloak no Compose, implementar o
 `KeycloakJwtIdentityAdapter` e trocar para `AUTH_MODE=keycloak`. Nada disso toca em wallet,
 ledger, outbox ou concorrência.
 
-> **Proteção do modo no-op:** a aplicação vai logar um `WARN` na inicialização com
-> `AUTH_MODE=disabled` e **vai se recusar a subir** com essa configuração quando
-> `NODE_ENV=production`.
+> **Proteção do modo desligado:** a aplicação loga um aviso na inicialização com
+> `AUTH_MODE=disabled` e **se recusa a subir** com essa configuração quando
+> `NODE_ENV=production`, com o erro `AuthenticationDisabledInProductionError`.
+
+Os nomes evitam abreviações, como o resto do projeto: `AuthenticationGuard` em vez de
+`AuthGuard`, e `DisabledProviderIdentityAdapter` em vez de um adapter "no-op".
 
 ## Alternativas descartadas
 

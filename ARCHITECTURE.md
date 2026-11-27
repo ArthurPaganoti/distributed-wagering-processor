@@ -10,8 +10,12 @@ deve competir com correção financeira, concorrência e idempotência.
 
 O desenho que eu adotaria: cada provedor seria um client OAuth2 no Keycloak, autenticado por
 Client Credentials. A API validaria o token localmente e garantiria que o provedor do token é o
-mesmo provedor da operação. O código terá um ponto de extensão (`ProviderIdentityPort` e um
-`AuthGuard` que hoje não bloqueia nada) para ligar a autenticação depois sem mexer nas regras.
+mesmo provedor da operação.
+
+O ponto de extensão já está no código: a porta `ProviderIdentityPort`, um adapter que hoje trata
+todo chamador como confiável e o `AuthenticationGuard`, que passa por todas as rotas e respeita o
+`@Public()`. Para ligar a autenticação de verdade, basta trocar o adapter. Com a autenticação
+desligada, a aplicação avisa no log e se recusa a subir em produção.
 
 Mensagens da fila são tratadas como canal interno confiável, mas passam pelas mesmas validações
 de domínio da entrada HTTP.
@@ -47,8 +51,9 @@ Detalhes: [docs/architecture/code-structure.md](docs/architecture/code-structure
 Toda a configuração vem de variáveis de ambiente, listadas no `.env.example`. Um único `.env`
 serve para o Docker Compose e para a aplicação.
 
-A aplicação valida tudo com o Zod ao iniciar e, se algo estiver errado, não sobe e mostra todos
-os problemas de uma vez. Endereços, credenciais e nomes de filas são obrigatórios; só `NODE_ENV`,
+A configuração é dividida em três partes (aplicação, banco e AWS), para que cada pedaço do
+sistema receba só o que precisa. A aplicação valida tudo com o Zod ao iniciar e, se algo estiver
+errado, não sobe e mostra todos os problemas de uma vez. Endereços, credenciais e nomes de filas são obrigatórios; só `NODE_ENV`,
 `PORT` e `LOG_LEVEL` têm valor padrão.
 
 Detalhes: [docs/architecture/configuration.md](docs/architecture/configuration.md)

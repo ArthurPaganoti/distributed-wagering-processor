@@ -12,10 +12,12 @@ src/
   root.module.ts
   main.ts
 infrastructure/
+  authentication/
   configuration/
   database/
   messaging/
 tests/
+  unit/
   integration/
   end-to-end/
   support/
@@ -37,6 +39,15 @@ permitido, e só o módulo raiz e o `main.ts` fazem isso, para montar a aplicaç
 
 As pastas vão aparecendo conforme o código delas é escrito.
 
+Dentro de cada pasta de `infrastructure/`, o arquivo `*.module.ts` fica na raiz da pasta, e o
+resto vai para subpastas conforme cresce: os erros em `errors/` e cada parte em uma pasta
+própria. Por exemplo, a configuração tem `application/`, `database/` e `aws/`. Isso evita uma
+pasta cheia de arquivos soltos.
+
+`infrastructure/configuration/database/` e `infrastructure/database/` são coisas diferentes: a
+primeira só lê as variáveis do Postgres; a segunda é o banco em si, com o MikroORM, as migrations
+e, depois, os repositórios.
+
 Algumas escolhas de nome:
 
 - **`presentation/`, e não `interface/`.** É o nome clássico dessa camada no DDD e não confunde
@@ -45,5 +56,8 @@ Algumas escolhas de nome:
   repositórios. O módulo do NestJS correspondente é o `DatabaseModule`.
 - **`RootModule`, e não `ApplicationModule`.** Assim o módulo raiz não se confunde com a pasta
   `application/`, que é a camada dos casos de uso.
-- **`tests/`** guarda os testes que precisam de containers. Os testes de unidade ficam ao lado do
-  código que testam (`*.spec.ts`).
+- **`tests/`** guarda todos os testes, separados por tipo. Em `tests/unit/`, cada teste fica no
+  mesmo caminho do arquivo que testa: o teste de
+  `infrastructure/configuration/aws/aws-configuration.ts` fica em
+  `tests/unit/infrastructure/configuration/aws/aws-configuration.spec.ts`. Assim o código de
+  produção fica limpo, só com o que roda de verdade.

@@ -37,6 +37,34 @@ e mostra mensagens de erro claras.
   padrão dos emuladores, que aparece nos ARNs das filas. Em produção, para um cassino no Brasil,
   o natural seria `sa-east-1` (São Paulo), e basta trocar a variável.
 
-O código da configuração fica em `infrastructure/configuration/`. O resto da aplicação
-recebe um objeto `ApplicationConfiguration` já validado e tipado, e não lê `process.env`
-diretamente.
+## Uma configuração por assunto
+
+A configuração é dividida em três partes, cada uma com as suas variáveis:
+
+| Classe | Variáveis | Quem usa |
+|---|---|---|
+| `ApplicationConfiguration` | `NODE_ENV`, `PORT`, `LOG_LEVEL`, `AUTH_MODE` | O `main.ts` e a autenticação |
+| `DatabaseConfiguration` | `POSTGRES_*` | O banco e o comando de migrations |
+| `AwsConfiguration` | `AWS_*` e os nomes das filas | A mensageria |
+
+Assim, cada parte da aplicação recebe só o que precisa. O banco nunca vê as credenciais da AWS,
+e o comando de migrations funciona só com as variáveis do Postgres.
+
+Ao subir, a aplicação valida as três juntas e junta todos os problemas numa mensagem só, então
+quem configura não precisa corrigir um erro de cada vez. Ninguém lê `process.env` fora dessas
+classes.
+
+O código fica organizado assim:
+
+```
+infrastructure/configuration/
+  application/
+  database/
+  aws/
+  environment/
+  errors/
+  configuration.module.ts
+```
+
+`environment/` guarda o que as três partes compartilham, como a regra de porta válida e de texto
+obrigatório. `errors/` guarda o `InvalidConfigurationError`.
