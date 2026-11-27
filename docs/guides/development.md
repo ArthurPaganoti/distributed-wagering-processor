@@ -1,0 +1,69 @@
+# Desenvolvimento
+
+Como trabalhar no projeto no dia a dia.
+
+## Comandos
+
+| Comando | O que faz |
+|---|---|
+| `bun run dev` | Sobe a API e reinicia a cada alteração |
+| `bun run start` | Sobe a API |
+| `bun run typecheck` | Confere os tipos do TypeScript |
+| `bun run lint` | Roda o lint |
+| `bun run format` | Formata o código com o Prettier |
+| `bun run test` | Testes de unidade |
+| `bun run test:integration` | Testes de integração, com Postgres e MiniStack de verdade |
+| `bun run test:end-to-end` | Testes da aplicação inteira subindo |
+| `bun run migration:create --name=nome_da_migration` | Cria uma migration nova, vazia |
+| `bun run migration:up` | Aplica as migrations pendentes |
+| `bun run migration:down` | Desfaz a última migration |
+
+Os testes de integração e end-to-end precisam do `docker compose up -d --wait` rodando antes.
+
+## Criando uma migration
+
+Gere o arquivo pelo comando, para que ele já nasça com a data e a hora no nome:
+
+```bash
+bun run migration:create --name=create_wallets
+```
+
+Escreva o SQL no `up` e o caminho de volta no `down`. Toda migration precisa ser reversível, e o
+teste de migrations confere isso aplicando tudo, desfazendo tudo e aplicando de novo.
+
+Os detalhes estão em [banco de dados e migrations](../architecture/database-and-migrations.md).
+
+## Onde colocar cada coisa
+
+| O que | Onde |
+|---|---|
+| Regras de negócio | `src/domain/` |
+| Casos de uso e portas | `src/application/` |
+| Controllers e DTOs | `src/presentation/` |
+| Banco, filas, configuração | `infrastructure/` |
+| Testes de unidade | Ao lado do arquivo testado, como `*.spec.ts` |
+| Testes com containers | `tests/integration/` e `tests/end-to-end/` |
+
+O domínio e os casos de uso nunca importam nada de `infrastructure/`. A explicação completa está
+em [estrutura do código](../architecture/code-structure.md).
+
+## Regras de código
+
+- Sem comentários, em nenhum arquivo. O código se explica pelos nomes.
+- Nomes em inglês e sem abreviação: `transaction`, e não `tx`; `repository`, e não `repo`.
+- Nomes de arquivos sempre em minúsculo.
+- Testes cobrindo todos os casos e todos os métodos, inclusive os de erro.
+- Toda decisão técnica nova é documentada em `docs/architecture/` e resumida no
+  `ARCHITECTURE.md`.
+
+## Commits
+
+As mensagens seguem o Conventional Commits, com o emoji do Gitmoji na frente:
+
+| Tipo | Quando usar | Exemplo |
+|---|---|---|
+| `feat` | A aplicação passa a fazer algo novo | `:sparkles: feat: add wallet creation` |
+| `test` | Só testes | `:white_check_mark: test: add queue setup tests` |
+| `docs` | Só documentação | `:memo: docs: document migrations` |
+| `refactor` | Muda a estrutura sem mudar o comportamento | `:truck: refactor: move infrastructure to the root` |
+| `chore` | Manutenção que não muda a aplicação | `:whale: chore: add docker compose` |
