@@ -20,6 +20,8 @@
    - [2.5 Limitações](#25-limitações)
 3. [Estrutura do código](#3-estrutura-do-código)
 4. [Configuração](#4-configuração)
+5. [Banco de dados e migrations](#5-banco-de-dados-e-migrations)
+6. [Testes](#6-testes)
 
 ---
 
@@ -365,7 +367,81 @@ e mostra mensagens de erro claras.
   de verdade.
 - `AUTH_MODE` por enquanto só aceita `disabled`, já que a autenticação não foi implementada
   (seção 1).
+- `AWS_REGION` fica como `us-east-1`. No MiniStack a região não muda nada, e essa é a região
+  padrão dos emuladores, que aparece nos ARNs das filas. Em produção, para um cassino no Brasil,
+  o natural seria `sa-east-1` (São Paulo), e basta trocar a variável.
 
 O código da configuração fica em `src/infrastructure/configuration/`. O resto da aplicação
 recebe um objeto `ApplicationConfiguration` já validado e tipado, e não lê `process.env`
 diretamente.
+
+---
+
+## 5. Banco de dados e migrations
+
+### ORM: MikroORM
+
+O desafio aceita MikroORM ou TypeORM e prefere o MikroORM. Fiquei com ele, na versão 7. Ele traz
+de fábrica o que o projeto mais precisa: transações explícitas, lock pessimista
+(`SELECT ... FOR UPDATE`) e o padrão Unit of Work, que junta todas as alterações e grava tudo de
+uma vez no commit.
+
+Antes de seguir, testei se ele funciona bem com Bun, NestJS 12 e ESM. Funcionou, com dois
+detalhes:
+
+- Na versão 7, o MikroORM só abre a conexão quando precisa e não cria o banco sozinho. Por isso,
+  quem garante que o banco existe é o comando de migrations (localmente) e o preparo dos testes.
+- O CLI, quando roda pelo Bun, não carrega o `.env` sozinho. Os scripts passam o arquivo
+  explicitamente com `--env-file=.env`. Se o arquivo não existir, o Bun segue normalmente e usa
+  as variáveis do ambiente.
+
+### Migrations
+
+As migrations são escritas à mão, em SQL. As garantias do desafio (unicidade, ledger imutável,
+saldo nunca negativo) precisam estar no banco, com constraints e triggers, e isso fica mais claro
+e controlado em SQL do que gerado automaticamente a partir das entidades. Por isso o snapshot de
+schema do MikroORM está desligado.
+
+| Comando | O que faz |
+|---|---|
+| `bun run migration:create --name=nome_da_migration` | Cria um arquivo novo, vazio |
+| `bun run migration:up` | Aplica as migrations pendentes |
+| `bun run migration:down` | Desfaz a última migration |
+
+O nome do arquivo leva a data e a hora em que foi criado, por exemplo
+`Migration20261127225237_set_database_timezone.ts`. É a mesma ideia do versionamento do Flyway:
+a ordem de execução vem do nome, e o arquivo é gerado pelo comando, não escrito na mão.
+
+Algumas regras:
+
+- **Toda migration tem `up` e `down`.** O desafio pede migrations reversíveis, e há um teste que
+  aplica tudo, desfaz tudo e aplica de novo.
+- **Tudo ou nada.** As migrations pendentes rodam numa única transação. Se uma falhar, nenhuma é
+  aplicada.
+- **Histórico na tabela `schema_migrations`.**
+- **A aplicação não roda migrations ao subir.** Com três ou mais instâncias subindo juntas, todas
+  tentariam migrar ao mesmo tempo. Migrar é um passo separado, feito antes de subir a aplicação.
+
+A primeira migration só define o fuso do banco como UTC. Ela existe para provar que o fluxo
+inteiro funciona antes de criar as tabelas de verdade.
+
+---
+
+## 6. Testes
+
+São três grupos:
+
+| Comando | O que testa | Precisa do Docker? |
+|---|---|---|
+| `bun run test` | Testes de unidade, ao lado do código em `src/` | Não |
+| `bun run test:integration` | Banco e filas de verdade: migrations, comando de migrations, filas e DLQ | Sim |
+| `bun run test:end-to-end` | A aplicação inteira subindo, inclusive como processo separado | Sim |
+
+Nada de banco ou fila é substituído por mock. Os testes de integração e end-to-end conversam com
+o Postgres e o MiniStack do `docker-compose.yml`, como o desafio exige.
+
+Os testes usam um banco separado, o `wagering_test`, criado automaticamente. Assim, rodar os
+testes nunca mexe nos dados do banco de desenvolvimento.
+
+As filas, por outro lado, são as mesmas do ambiente local. Cada teste usa mensagens com
+identificadores únicos e apaga o que criou.
