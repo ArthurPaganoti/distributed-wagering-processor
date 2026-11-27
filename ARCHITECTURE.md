@@ -12,6 +12,12 @@
    - [1.4 Canal SQS](#14-canal-sqs)
    - [1.5 Ponto de extensão no código](#15-ponto-de-extensão-no-código)
    - [1.6 Alternativas descartadas](#16-alternativas-descartadas)
+2. [Ambiente local](#2-ambiente-local)
+   - [2.1 Emulador de SQS: MiniStack](#21-emulador-de-sqs-ministack)
+   - [2.2 Como o Docker Compose está organizado](#22-como-o-docker-compose-está-organizado)
+   - [2.3 Filas](#23-filas)
+   - [2.4 Versões e portas](#24-versões-e-portas)
+   - [2.5 Limitações](#25-limitações)
 
 ---
 
@@ -214,3 +220,85 @@ ledger, outbox ou concorrência.
 - **Zitadel:** também atenderia. O Keycloak ganhou por ser o mais conhecido no mercado.
 - **Introspection a cada requisição:** adiciona latência e uma dependência síncrona no caminho
   financeiro. A validação local via JWKS, com token de vida curta, resolve o mesmo problema.
+
+---
+
+## 2. Ambiente local
+
+### 2.1 Emulador de SQS: MiniStack
+
+O desafio deixa usar LocalStack ou MiniStack. Fiquei com o **MiniStack**.
+
+O motivo é simples: desde março de 2026 o LocalStack só sobe com uma conta e um token. Sem
+isso, o container nem inicia. Para um projeto que alguém vai clonar e rodar para avaliar, isso
+atrapalha. O MiniStack é gratuito, não pede conta e fala a mesma API da AWS, na mesma porta
+(`4566`).
+
+Antes de adotar, testei o que o projeto precisa: fila FIFO, deduplicação de mensagens e envio
+para a DLQ depois de várias tentativas. Tudo funcionou.
+
+Como a aplicação usa só a API padrão do SQS, dá para trocar para o LocalStack ou para a AWS de
+verdade mudando apenas o endpoint.
+
+Também considerei:
+
+- **LocalStack atual:** exige conta e token.
+- **LocalStack 4.14.0:** é a última versão sem token, mas está congelada.
+- **ElasticMQ:** funciona, mas não é uma das opções que o desafio cita.
+
+### 2.2 Como o Docker Compose está organizado
+
+O `docker-compose.yml` fica na raiz, então basta rodar `docker compose up`. Arquivos de apoio
+ficam em `docker/`, separados por serviço. Não usei o nome `infrastructure/` para não confundir
+com `src/infrastructure/`, que é uma camada da aplicação.
+
+São três serviços:
+
+- **postgres:** o banco.
+- **ministack:** o emulador de SQS.
+- **queue-setup:** um container rápido que espera o MiniStack ficar pronto, cria as filas com a
+  AWS CLI e termina. Usei a AWS CLI em vez de algum recurso próprio do MiniStack para que o
+  mesmo script sirva em qualquer emulador. Ele pode rodar quantas vezes for preciso sem dar erro.
+
+Alguns cuidados:
+
+- Todas as variáveis têm valor padrão, então o projeto sobe sem precisar criar `.env`.
+- Os serviços têm healthcheck, para que ninguém dependa de um serviço que ainda não está pronto.
+- Tudo roda em UTC. Em sistema financeiro, as datas ficam em UTC, e quem exibe converte para o
+  fuso local.
+
+### 2.3 Filas
+
+| Fila | Para que serve |
+|---|---|
+| `wager-transactions.fifo` | Recebe as transações dos provedores |
+| `wager-transactions-dlq.fifo` | Guarda as mensagens que falharam 5 vezes |
+| `wagering-events.fifo` | Recebe os eventos que a aplicação publica |
+
+Cada mensagem tem 30 segundos para ser processada antes de voltar para a fila. Depois de 5
+tentativas, ela vai para a DLQ, onde fica guardada por 14 dias para análise. Cinco tentativas
+dão margem para falhas passageiras, como o banco reiniciando.
+
+A fila de eventos não está na lista do desafio. Ela existe porque os eventos precisam de um
+lugar para ir.
+
+### 2.4 Versões e portas
+
+As imagens têm versão fixa, para que o ambiente seja sempre o mesmo.
+
+| Serviço | Imagem | Porta |
+|---|---|---|
+| PostgreSQL | `postgres:18.6-alpine` | `5432` |
+| MiniStack | `ministackorg/ministack:1.5.40` | `4566` |
+| AWS CLI | `amazon/aws-cli:2.42.1` | nenhuma |
+
+As portas são as padrão. Se alguma estiver ocupada, dá para trocar com `POSTGRES_PORT` ou
+`MINISTACK_PORT`.
+
+### 2.5 Limitações
+
+- **O MiniStack guarda as filas em memória.** Se ele reiniciar sozinho, as filas somem, e basta
+  rodar `docker compose up -d` de novo. Não há perda de dados importantes, porque quem guarda a
+  verdade é o Postgres.
+- **As senhas locais são fixas** (`test`/`test` e `wagering`/`wagering`). Servem só para
+  desenvolvimento.
