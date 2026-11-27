@@ -13,9 +13,16 @@
     "lint": "oxlint --type-aware src/ test/",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "test": "bun test ./src",
-    "test:end-to-end": "bun test ./test"
+    "test:end-to-end": "bun test ./test",
+    "migration:create": "bun --bun --env-file=.env mikro-orm migration:create --blank",
+    "migration:up": "bun --bun --env-file=.env mikro-orm migration:up",
+    "migration:down": "bun --bun --env-file=.env mikro-orm migration:down"
   },
   "dependencies": {
+    "@mikro-orm/core": "^7.2.13",
+    "@mikro-orm/migrations": "^7.2.13",
+    "@mikro-orm/nestjs": "^7.1.0",
+    "@mikro-orm/postgresql": "^7.2.13",
     "@nestjs/common": "^12.0.1",
     "@nestjs/core": "^12.0.1",
     "@nestjs/platform-express": "^12.0.1",
@@ -24,6 +31,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@mikro-orm/cli": "^7.2.13",
     "@nestjs/cli": "^12.0.0",
     "@nestjs/schematics": "^12.0.0",
     "@nestjs/testing": "^12.0.1",
@@ -35,5 +43,11 @@
     "prettier": "^3.4.2",
     "supertest": "^7.0.0",
     "typescript": "^6.0.2"
+  },
+  "mikro-orm": {
+    "configPaths": [
+      "./src/infrastructure/persistence/mikro-orm.config.ts"
+    ],
+    "preferTs": true
   }
 }
