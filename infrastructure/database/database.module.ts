@@ -16,4 +16,4 @@ import { createMikroOrmOptions } from './mikro-orm.options.js';
     }),
   ],
 })
-export class PersistenceModule {}
+export class DatabaseModule {}

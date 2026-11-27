@@ -253,8 +253,8 @@ Também considerei:
 ### 2.2 Como o Docker Compose está organizado
 
 O `docker-compose.yml` fica na raiz, então basta rodar `docker compose up`. Arquivos de apoio
-ficam em `docker/`, separados por serviço. Não usei o nome `infrastructure/` para não confundir
-com `src/infrastructure/`, que é uma camada da aplicação.
+ficam em `docker/`, separados por serviço. Eles não ficam em `infrastructure/` porque essa pasta
+guarda código da aplicação (seção 3), e não arquivos de container.
 
 São três serviços:
 
@@ -320,27 +320,44 @@ src/
   domain/           regras de negócio puras: Money, Wallet, WagerTransaction, ledger
   application/      casos de uso e as portas (interfaces) que eles precisam
   presentation/     entrada HTTP: controllers e DTOs
-  infrastructure/   implementações técnicas: banco, SQS, configuração, logs
   root.module.ts    módulo raiz do NestJS, que junta tudo
   main.ts           sobe a aplicação
+infrastructure/
+  configuration/    leitura e validação das variáveis de ambiente
+  database/         MikroORM, migrations e repositórios
+  messaging/        SQS: consumidor, publicação e outbox
+tests/
+  integration/      testes com Postgres e MiniStack de verdade
+  end-to-end/       a aplicação inteira subindo
+  support/          utilitários compartilhados pelos testes
+docker/             arquivos de apoio dos containers
 ```
 
 A regra que vale é a das dependências: o domínio não importa nada de fora, os casos de uso
-dependem só do domínio e das portas, e a infraestrutura implementa essas portas. A
-localização das pastas não muda essa regra, mas deixa ela fácil de enxergar.
+dependem só do domínio e das portas, e a infraestrutura implementa essas portas.
+
+**A infraestrutura fica fora de `src/`, na raiz do projeto.** Foi uma decisão do time. Em `src/`
+fica o que é a aplicação em si: regras, casos de uso e a entrada HTTP. Em `infrastructure/`
+fica tudo o que fala com o mundo de fora, como banco, filas e configuração. Com as pastas
+separadas fisicamente, fica fácil ver se o código de dentro está importando algo de fora, o que
+não pode acontecer.
+
+O custo é pequeno: o build compila as duas pastas (`tsconfig.build.json`) e os imports de
+`src/` para a infraestrutura saem da pasta (`../infrastructure/...`). Esse é o único sentido
+permitido, e só o módulo raiz e o `main.ts` fazem isso, para montar a aplicação.
 
 As pastas vão aparecendo conforme o código delas é escrito.
 
-Algumas escolhas de nome e lugar:
+Algumas escolhas de nome:
 
 - **`presentation/`, e não `interface/`.** É o nome clássico dessa camada no DDD e não confunde
   com `interface` do TypeScript.
-- **`infrastructure/` fica dentro de `src/`.** Também considerei deixar essa pasta na raiz do
-  projeto, separada do resto. Ela continuaria sendo código da aplicação, só que fora do lugar
-  onde o NestJS espera todo o código. Isso exigiria mudar o build, o `tsconfig` e os imports,
-  sem nenhum ganho de arquitetura.
+- **`database/`** para tudo que é banco: configuração do MikroORM, migrations e, depois, os
+  repositórios. O módulo do NestJS correspondente é o `DatabaseModule`.
 - **`RootModule`, e não `ApplicationModule`.** Assim o módulo raiz não se confunde com a pasta
   `application/`, que é a camada dos casos de uso.
+- **`tests/`** guarda os testes que precisam de containers. Os testes de unidade ficam ao lado do
+  código que testam (`*.spec.ts`).
 
 ---
 
@@ -383,7 +400,7 @@ e mostra mensagens de erro claras.
   padrão dos emuladores, que aparece nos ARNs das filas. Em produção, para um cassino no Brasil,
   o natural seria `sa-east-1` (São Paulo), e basta trocar a variável.
 
-O código da configuração fica em `src/infrastructure/configuration/`. O resto da aplicação
+O código da configuração fica em `infrastructure/configuration/`. O resto da aplicação
 recebe um objeto `ApplicationConfiguration` já validado e tipado, e não lê `process.env`
 diretamente.
 
@@ -445,7 +462,7 @@ São três grupos:
 
 | Comando | O que testa | Precisa do Docker? |
 |---|---|---|
-| `bun run test` | Testes de unidade, ao lado do código em `src/` | Não |
+| `bun run test` | Testes de unidade, ao lado do código em `src/` e `infrastructure/` | Não |
 | `bun run test:integration` | Banco e filas de verdade: migrations, comando de migrations, filas e DLQ | Sim |
 | `bun run test:end-to-end` | A aplicação inteira subindo, inclusive como processo separado | Sim |
 

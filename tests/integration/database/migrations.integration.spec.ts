@@ -8,7 +8,7 @@ import {
 } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import type { MikroORM } from '@mikro-orm/postgresql';
-import { migrationsPath } from '../../../src/infrastructure/persistence/mikro-orm.options.js';
+import { migrationsPath } from '../../../infrastructure/database/mikro-orm.options.js';
 import { createTestObjectRelationalMapper } from '../../support/test-database.js';
 
 function migrationNamesInFolder(): string[] {

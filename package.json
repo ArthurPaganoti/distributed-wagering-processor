@@ -10,11 +10,11 @@
     "start": "bun src/main.ts",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint --type-aware src/ test/",
-    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
-    "test": "bun test ./src",
-    "test:integration": "bun test ./test/integration",
-    "test:end-to-end": "bun test ./test/end-to-end",
+    "lint": "oxlint --type-aware src/ infrastructure/ tests/",
+    "format": "prettier --write \"src/**/*.ts\" \"infrastructure/**/*.ts\" \"tests/**/*.ts\"",
+    "test": "bun test ./src ./infrastructure",
+    "test:integration": "bun test ./tests/integration",
+    "test:end-to-end": "bun test ./tests/end-to-end",
     "migration:create": "bun --bun --env-file=.env mikro-orm migration:create --blank",
     "migration:up": "bun --bun --env-file=.env mikro-orm migration:up",
     "migration:down": "bun --bun --env-file=.env mikro-orm migration:down"
@@ -48,7 +48,7 @@
   },
   "mikro-orm": {
     "configPaths": [
-      "./src/infrastructure/persistence/mikro-orm.config.ts"
+      "./infrastructure/database/mikro-orm.config.ts"
     ],
     "preferTs": true
   }
