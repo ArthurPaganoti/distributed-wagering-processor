@@ -5,7 +5,7 @@ perda, estorno e rollback, além da abertura interna da wallet. Ela fica em
 `src/modules/wagering/domain/` e guarda o que foi pedido, em que estado a transação está e o
 resultado que precisa ser devolvido igual num replay.
 
-O domínio não depende de banco nem de framework. Ele usa o `Money` do `core/` e a
+O domínio não depende de banco nem de framework. Ele usa o `Money` do `shared/` e a
 `LedgerDirection` da wallet, porque o contexto de apostas pode conhecer a wallet. O contrário não
 acontece.
 

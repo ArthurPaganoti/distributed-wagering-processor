@@ -1,32 +1,53 @@
 # Estrutura do código
 
-O projeto segue a arquitetura hexagonal (ports and adapters), organizada nas quatro camadas
-clássicas do DDD. A ideia é deixar as regras de negócio no centro, sem saber nada de banco, fila
-ou framework, e colocar os detalhes técnicos nas bordas.
+O projeto segue a arquitetura hexagonal (ports and adapters), com as camadas do DDD dentro de cada
+contexto de negócio. As regras de negócio ficam no centro, sem saber nada de banco, fila ou
+framework, e os detalhes técnicos ficam nas bordas.
 
 ```
 src/
-  core/
-    domain/
-    application/
-    presentation/
-    errors/
   modules/
+    wagering/
+      domain/
+        entities/
+        value-objects/
+        services/
+        events/
+        errors/
+      application/
+        use-cases/
+        services/
+        ports/
+        errors/
+      adapters/
+        inbound/
+          http/
+            dto/
+            mappers/
+          messaging/
+      wagering.module.ts
+      wager-submission.providers.ts
     wallet/
       domain/
       application/
-      presentation/
-    wagering/
-      domain/
+      adapters/
+      wallet.module.ts
+    operations/
       application/
-      presentation/
-    health/
-      application/
-      presentation/
-  root.module.ts
-  worker.module.ts
-  wager-submission.providers.ts
-  operations.providers.ts
+      adapters/
+      operations.module.ts
+  shared/
+    domain/
+    application/
+    adapters/
+    errors/
+  integration/
+    contracts/
+    domain/
+    application/
+  composition/
+    root.module.ts
+    worker.module.ts
   main.ts
   worker.ts
   export-openapi.ts
@@ -43,101 +64,93 @@ tests/
   unit/
   integration/
   end-to-end/
+  scenarios/
+  load/
   support/
-docker/
 ```
 
-O código de `src/` é organizado por assunto de negócio:
+## O que fica em cada pasta
 
-- **`modules/`** tem um módulo por contexto: `wallet/` (carteiras e ledger), `wagering/`
-  (transações de aposta) e `health/` (health checks). Cada módulo tem as suas camadas: domínio,
-  casos de uso e entrada HTTP.
-- **`core/`** tem o que é compartilhado por todos os módulos: o `Money`, a base dos eventos de
-  integração, a mensagem da outbox e o caso de uso que a publica, os erros comuns, as portas
-  compartilhadas (autenticação, relógio, gerador de ids, outbox e publicação de eventos), o guard
-  da autenticação e a configuração do Swagger.
+| Pasta | O que tem |
+|---|---|
+| `modules/wagering/` | As transações de aposta: a `WagerTransaction`, as regras de cada tipo e de referência, os eventos, a submissão, o worker de pendentes, as rotas de transação e de abertura da wallet e o consumidor da fila |
+| `modules/wallet/` | A `Wallet`, o ledger, a versão, a reconciliação e as rotas de consulta da wallet |
+| `modules/operations/` | Health checks e `/metrics`, usados pela API e pelo worker |
+| `shared/` | O que todos os contextos usam: o `Money`, os erros base, o relógio, o gerador de ids, a telemetria, a autenticação e as peças comuns da API, como o filtro de erros, a validação e o Swagger |
+| `integration/` | A conversa com outros sistemas: o envelope dos eventos (`contracts/`), a `OutboxMessage` e a `InboxMessage`, as portas da outbox e da inbox e o caso de uso que publica a outbox |
+| `composition/` | Os módulos raiz da API e do worker, que juntam os contextos com a infraestrutura |
+| `infrastructure/` | Os adapters de saída: banco, filas, configuração, logs e métricas |
 
-A regra que vale é a das dependências:
+Dentro de um contexto:
 
-- O domínio não importa nada de fora; os casos de uso dependem só do domínio e das portas; a
-  infraestrutura implementa essas portas.
-- Os módulos podem usar o `core/`, mas o `core/` não conhece nenhum módulo.
+| Pasta | O que tem |
+|---|---|
+| `domain/entities/` | Objetos com identidade e ciclo de vida: `WagerTransaction`, `Wallet`, `WalletLedgerEntry` |
+| `domain/value-objects/` | Valores sem identidade: o tipo e o estado da transação, os códigos de falha, a versão da wallet, a direção do lançamento, o resultado da reconciliação |
+| `domain/services/` | Regras que não cabem numa entidade só: o que cada tipo pode fazer, a avaliação da referência e o limite de tentativas das pendentes |
+| `domain/events/` e `domain/errors/` | Os eventos de integração e os erros do contexto |
+| `application/use-cases/` | Uma pasta por caso de uso, com o caso de uso e o que só ele usa |
+| `application/services/` | O `WagerTransactionProcessor`, a regra de aplicar uma transação, usada pela submissão e pelo worker de pendentes |
+| `application/ports/` | Os contratos que a infraestrutura implementa |
+| `adapters/inbound/http/` | Os controllers, os DTOs de pedido e de resposta (`dto/`) e a conversão do domínio para a resposta (`mappers/`) |
+| `adapters/inbound/messaging/` | O consumidor da fila e o formato da mensagem |
+| `<contexto>.module.ts` | O módulo do NestJS do contexto: os controllers e a montagem dos casos de uso |
+
+## A regra das dependências
+
+- O domínio não importa nada de fora. Os casos de uso dependem só do domínio e das portas, e a
+  infraestrutura implementa as portas.
+- `shared/` não conhece nenhum contexto. `integration/` usa só o `shared/`.
 - `wagering/` pode usar `wallet/`, porque uma aposta mexe na carteira. O contrário nunca.
+- Só a `composition/` e os pontos de entrada (`main.ts`, `worker.ts` e `export-openapi.ts`)
+  importam da infraestrutura, para montar a aplicação.
 
-**Mensageria não é um módulo.** Ela é o meio de transporte, não um assunto do negócio. O
-consumidor da fila de transações é uma porta de entrada do contexto de apostas, igual ao
-controller HTTP, e fica em `modules/wagering/presentation/`. A outbox, o cliente do SQS e a
-publicação ficam em `infrastructure/messaging/`.
+Os módulos do NestJS da infraestrutura que entregam portas (`DatabaseModule`, `SystemModule`,
+`HealthModule` e `AuthenticationModule`) são globais. Assim, o módulo de cada contexto declara só os
+controllers e os casos de uso, pedindo as portas pelo token, e nunca importa a infraestrutura. A
+`composition/` importa a infraestrutura uma vez e os módulos dos contextos.
 
-**A infraestrutura fica fora de `src/`, na raiz do projeto.** Foi uma decisão minha. Em `src/`
-fica o que é a aplicação em si: regras, casos de uso e as entradas. Em `infrastructure/`
-fica tudo o que fala com o mundo de fora, como banco, filas e configuração. Com as pastas
-separadas fisicamente, fica fácil ver se o código de dentro está importando algo de fora, o que
-não pode acontecer.
+## Decisões
 
-O custo é pequeno: o build compila as duas pastas (`tsconfig.build.json`) e os imports de
-`src/` para a infraestrutura saem da pasta (`../infrastructure/...`). Esse é o único sentido
-permitido, e só os módulos raiz (`root.module.ts` e `worker.module.ts`) e os pontos de entrada
-(`main.ts`, `worker.ts` e `export-openapi.ts`) fazem isso, para montar a aplicação.
+**Os adapters de entrada ficam no contexto, e os de saída em `infrastructure/`.** O controller e o
+consumidor da fila são a porta de entrada de um contexto, e mudam junto com ele. O banco, as filas
+e as métricas atendem a todos os contextos, e ficam na raiz do projeto. Com a infraestrutura fora de
+`src/`, fica fácil ver um import que vai no sentido errado: ele sai da pasta (`../infrastructure/`).
 
-São dois processos saídos do mesmo código: a API (`main.ts` com o `RootModule`) e o worker
-(`worker.ts` com o `WorkerModule`). Os casos de uso que os dois usam são montados num lugar só, o
-`wager-submission.providers.ts`, para os dois nunca divergirem.
+**`shared/`, e não `shared-kernel/` ou `core/`.** O nome diz o que é: o que os contextos
+compartilham. Ele fica pequeno de propósito; o que é de um contexto fica no contexto.
 
-As pastas vão aparecendo conforme o código delas é escrito. Hoje já existem:
+**`integration/` separado de `shared/`.** A outbox, a inbox e o envelope dos eventos são a fronteira
+com outros sistemas, e não utilitários. Deixá-los juntos mostra num lugar só como o serviço conversa
+com o mundo de fora.
 
-- o `core/`, com o `Money`, a base dos eventos de integração, a `OutboxMessage`, os erros de
-  domínio e de aplicação, as portas compartilhadas, a autenticação, o Swagger e as peças comuns da
-  API: o filtro de erros, a validação, o dinheiro e o correlation id, além da `InboxMessage` e dos
-  tipos comuns da fila;
-- o módulo `health/`;
-- `wallet/`, com o domínio (`Wallet`, `WalletLedgerEntry` e o evento `WalletBalanceChanged`), na
-  aplicação as portas do repositório e do leitor, os erros e as consultas, e as rotas de consulta
-  da wallet;
-- `wagering/`, com o domínio (`WagerTransaction` e os seus três eventos), na aplicação as portas, o
-  `WagerTransactionProcessor` e os casos de uso de submissão, de registro de falha, de abertura da
-  wallet e de consulta, e as entradas: as rotas de transação e de abertura da wallet e o consumidor
-  da fila, em `presentation/queue/`.
+**Uma pasta por caso de uso.** Cada caso de uso fica com o que só ele usa. O que mais de um caso de
+uso usa fica na raiz de `application/`, como a montagem da transação a partir do pedido
+(`wager-transaction-from-command.ts`) e o hash do payload.
 
-A abertura da wallet fica em `wagering/`, e não em `wallet/`, porque ela cria a transação interna
-`OPENING`, que é do contexto de apostas. Pelo mesmo motivo, a rota `POST /wallets` fica em
-`wagering/presentation/http/`, enquanto as consultas da wallet ficam em `wallet/presentation/http/`.
+**O `WagerTransactionProcessor` fica em `application/services/`, e não em `domain/services/`.** Ele
+usa os repositórios, o relógio e o gerador de ids pelas portas, e grava na outbox. Um serviço de
+domínio não depende de portas.
 
-Dentro de cada pasta de `infrastructure/`, o arquivo `*.module.ts` fica na raiz da pasta, e o
-resto vai para subpastas conforme cresce: os erros em `errors/` e cada parte em uma pasta
-própria. Por exemplo, a configuração tem `application/`, `database/` e `aws/`. Isso evita uma
-pasta cheia de arquivos soltos.
+**A abertura da wallet fica em `wagering/`.** Ela cria a transação interna `OPENING`, que é do
+contexto de apostas. Por isso a rota `POST /wallets` fica em `wagering/adapters/inbound/http/`, e as
+consultas da wallet ficam em `wallet/adapters/inbound/http/`.
 
-`infrastructure/configuration/database/` e `infrastructure/database/` são coisas diferentes: a
-primeira só lê as variáveis do Postgres; a segunda é o banco em si, com o MikroORM, as migrations,
-os records, os mappers, os repositórios, os leitores e a unidade de trabalho. `infrastructure/system/` tem o
-relógio, o gerador de ids e o loop dos workers. `infrastructure/observability/` tem o logger em JSON, o
-contexto dos logs e as métricas, com o `prom-client`, e `infrastructure/scheduling/` tem o loop do
-worker de pendentes. Os health checks e o `/metrics` são montados por `src/operations.providers.ts`,
-usado pela API e pelo worker.
+**`wager-submission.providers.ts` fica em `wagering/`.** A submissão é usada pela API e pelo worker.
+O `WageringModule` e o `WorkerModule` montam os casos de uso pela mesma lista, para os dois nunca
+divergirem.
 
-Algumas escolhas de nome:
+**Records, e não entities, na infraestrutura.** As classes que o MikroORM mapeia se chamam
+`WalletRecord`, `WagerTransactionRecord` e assim por diante, para não confundir com as entidades do
+domínio. A explicação está em [persistência](persistence.md).
 
-- **`core/` e `modules/`**, porque organizar por contexto escala melhor que pastas globais por
-  camada: tudo de um assunto fica junto.
+**`RootModule`, e não `ApplicationModule`.** Assim o módulo raiz não se confunde com a pasta
+`application/`.
 
-- **`presentation/`, e não `interface/`.** É o nome clássico dessa camada no DDD e não confunde
-  com `interface` do TypeScript.
-- **`database/`** para tudo que é banco: configuração do MikroORM, migrations e repositórios. O
-  módulo do NestJS correspondente é o `DatabaseModule`.
-- **Uma função só para o que se repete.** O que mais de um lugar precisa fica numa função
-  compartilhada: `errorCodeOf`, `copyDate`, `canonicalJsonOf`, `sha256Of`,
-  `exponentialBackoffDelay`, `assertActsForOwnProvider` e as funções da inbox (`receiveDelivery` e
-  `completeDelivery`) no `core/`, e `isUniqueViolationOf` e `readOnlyQuery` na infraestrutura.
-- **Records, e não entities.** As classes que o MikroORM mapeia se chamam `WalletRecord`,
-  `WagerTransactionRecord` e assim por diante, para não confundir com as entidades do domínio. A
-  explicação está em [persistência](persistence.md).
-- **`RootModule`, e não `ApplicationModule`.** Assim o módulo raiz não se confunde com a pasta
-  `application/`, que é a camada dos casos de uso.
-- **`tests/`** guarda todos os testes, separados por tipo. Em `tests/unit/`, cada teste fica no
-  mesmo caminho do arquivo que testa, sem o `src/` na frente: o teste de
-  `src/modules/health/presentation/http/health.controller.ts` fica em
-  `tests/unit/modules/health/presentation/http/health.controller.spec.ts`, e o de
-  `infrastructure/configuration/aws/aws-configuration.ts` fica em
-  `tests/unit/infrastructure/configuration/aws/aws-configuration.spec.ts`. Assim o código de
-  produção fica limpo, só com o que roda de verdade.
+## Testes
+
+Em `tests/unit/`, cada teste fica no mesmo caminho do arquivo que testa, sem o `src/` na frente: o
+teste de `src/modules/operations/adapters/inbound/http/health.controller.ts` fica em
+`tests/unit/modules/operations/adapters/inbound/http/health.controller.spec.ts`. Os outros tipos de
+teste ficam em `tests/integration/`, `tests/end-to-end/`, `tests/scenarios/` e `tests/load/`,
+explicados em [testes](testing.md).

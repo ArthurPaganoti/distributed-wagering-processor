@@ -166,12 +166,12 @@ classDiagram
 
 | Peça | Onde fica | Papel |
 |---|---|---|
-| `ProviderIdentityPort` | `src/core/application/ports/` | Contrato: dada a requisição, devolve quem está chamando, ou nada se não for possível identificar |
+| `ProviderIdentityPort` | `src/shared/application/ports/` | Contrato: dada a requisição, devolve quem está chamando, ou nada se não for possível identificar |
 | `DisabledProviderIdentityAdapter` | `infrastructure/authentication/` | **Implementação atual** (`AUTH_MODE=disabled`). Trata toda requisição como chamador confiável, sem `providerId` vinculado e com todos os scopes |
 | `KeycloakJwtIdentityAdapter` | ainda não existe | **Implementação futura.** Valida o JWT via JWKS e extrai `provider_id` e `scope` |
-| `AuthenticationGuard` | `src/core/presentation/http/authentication/` | Guard global do NestJS. Chama a porta, confere os scopes da rota e anexa a identidade à requisição |
-| `@Public()` | `src/core/presentation/http/authentication/` | Marca rotas abertas, que o guard deixa passar sem pedir identidade |
-| `@RequiredScopes()` | `src/core/presentation/http/authentication/` | Diz quais scopes uma rota (ou um controller inteiro) exige |
+| `AuthenticationGuard` | `src/shared/adapters/inbound/http/authentication/` | Guard global do NestJS. Chama a porta, confere os scopes da rota e anexa a identidade à requisição |
+| `@Public()` | `src/shared/adapters/inbound/http/authentication/` | Marca rotas abertas, que o guard deixa passar sem pedir identidade |
+| `@RequiredScopes()` | `src/shared/adapters/inbound/http/authentication/` | Diz quais scopes uma rota (ou um controller inteiro) exige |
 
 Como o guard se comporta:
 

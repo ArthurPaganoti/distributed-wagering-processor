@@ -7,7 +7,7 @@ depois do commit.
 
 ## O envelope
 
-A base fica em `src/core/domain/events/integration-event.ts`, porque os dois contextos usam. É uma
+A base fica em `src/integration/contracts/integration-event.ts`, porque os dois contextos usam. É uma
 classe abstrata, `IntegrationEvent<T>`, com uma subclasse concreta por evento, como o desafio pede.
 
 | Campo | O que guarda |
@@ -86,7 +86,7 @@ Assim, não há como publicar "transação processada" para uma transação que 
 
 ## Na outbox
 
-Cada evento vira uma `OutboxMessage` (`src/core/domain/outbox/`), criada pelo `enqueue`. O id da
+Cada evento vira uma `OutboxMessage` (`src/integration/domain/outbox/`), criada pelo `enqueue`. O id da
 mensagem é o `eventId`, e o `payload` é o envelope do `toJSON`, já como JSON simples.
 
 | Método | O que faz |

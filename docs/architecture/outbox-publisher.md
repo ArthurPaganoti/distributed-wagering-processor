@@ -15,7 +15,7 @@ A API não publica. Ela só grava na outbox, e a resposta HTTP nunca espera a fi
 
 ## Uma rodada
 
-Cada rodada do `PublishOutboxMessagesUseCase` (`src/core/application/use-cases/`) faz:
+Cada rodada do `PublishOutboxMessagesUseCase` (`src/integration/application/use-cases/publish-outbox-messages/`) faz:
 
 1. **Reserva.** Um `UPDATE` pega até 100 eventos pendentes e vencidos, os mais antigos primeiro,
    com `FOR UPDATE SKIP LOCKED`, e muda o `next_attempt_at` deles para o fim do lease (30
@@ -121,20 +121,20 @@ envio de uma rodada, que leva dezenas de milissegundos.
 
 | Peça | Pasta |
 |---|---|
-| `PublishOutboxMessagesUseCase` | `src/core/application/use-cases/` |
-| `OutboxStorePort` e `EventPublisherPort` | `src/core/application/ports/` |
+| `PublishOutboxMessagesUseCase` | `src/integration/application/use-cases/publish-outbox-messages/` |
+| `OutboxStorePort` e `EventPublisherPort` | `src/integration/application/ports/` |
 | `MikroOrmOutboxStore` | `infrastructure/database/repositories/` |
 | `SqsEventPublisher` e `OutboxPublisherLoop` | `infrastructure/messaging/` |
 | `PollingLoop` | `infrastructure/system/` |
 
-A outbox fica no `core/` porque ela é de todos os módulos: a wallet e as apostas gravam eventos
+A outbox fica em `integration/` porque ela é de todos os módulos: a wallet e as apostas gravam eventos
 nela.
 
 ## Testes
 
 | Teste | O que prova |
 |---|---|
-| `tests/unit/core/application/use-cases/publish-outbox-messages.use-case.spec.ts` | A reserva com lease, o registro dos aceitos e o retry dos recusados ou de todos |
+| `tests/unit/integration/application/use-cases/publish-outbox-messages/publish-outbox-messages.use-case.spec.ts` | A reserva com lease, o registro dos aceitos e o retry dos recusados ou de todos |
 | `tests/unit/infrastructure/messaging/sqs-event-publisher.spec.ts` | O corpo, o grupo e a deduplicação de cada mensagem, e o resultado parcial |
 | `tests/unit/infrastructure/system/polling-loop.spec.ts` | O loop: sem pausa quando acha trabalho, pausa, falha e parada |
 | `tests/integration/database/schema/outbox-messages.integration.spec.ts` | Cada mudança que a trigger recusa |

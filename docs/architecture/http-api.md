@@ -20,9 +20,9 @@ Os health checks e o `GET /metrics` continuam abertos, como está em
 explicada em [reconciliação](reconciliation.md): ela responde `200` também quando acha uma
 divergência, com `consistent: false`, porque a conferência funcionou.
 
-O `POST /wallets` fica no contexto de apostas (`wagering/presentation/http/`), porque a abertura
+O `POST /wallets` fica no contexto de apostas (`wagering/adapters/inbound/http/`), porque a abertura
 cria a transação `OPENING`, e `wallet/` não pode conhecer `wagering/`. As consultas da wallet ficam
-em `wallet/presentation/http/`. As duas rotas usam o mesmo formato de resposta da wallet.
+em `wallet/adapters/inbound/http/`. As duas rotas usam o mesmo formato de resposta da wallet.
 
 ## Status HTTP
 
@@ -72,7 +72,7 @@ O `code` é estável e é o que o provedor deve usar. A `message` é para quem l
 aparece em erros de validação. Um erro inesperado nunca mostra a mensagem original, só
 `Unexpected error`, para não vazar detalhes internos.
 
-A tradução fica no `HttpErrorFilter` (`core/presentation/http/errors/`), que olha só o `code` do
+A tradução fica no `HttpErrorFilter` (`shared/adapters/inbound/http/errors/`), que olha só o `code` do
 erro. Ele não importa as classes de erro dos módulos: a tabela de códigos para status fica em
 `http-status-by-error-code.ts`.
 
@@ -126,7 +126,7 @@ estiver vazio ou tiver mais de 128 caracteres, a API gera um novo. O valor volta
 resposta, inclusive nos erros, e vai para os eventos da outbox. Os logs do passo de observabilidade
 vão usar o mesmo valor.
 
-Quem faz isso é o `CorrelationIdMiddleware` (`core/presentation/http/correlation/`), que roda antes
+Quem faz isso é o `CorrelationIdMiddleware` (`shared/adapters/inbound/http/correlation/`), que roda antes
 de qualquer rota.
 
 ## Ledger paginado
@@ -158,20 +158,20 @@ Cada rota exige o seu scope com o `@RequiredScopes`. O desenho completo está em
 
 | Peça | Pasta |
 |---|---|
-| Filtro de erros e tabela de status | `src/core/presentation/http/errors/` |
-| Validação com o Zod | `src/core/presentation/http/validation/` |
-| Schema e resposta do dinheiro | `src/core/presentation/http/money/` |
-| Correlation id | `src/core/presentation/http/correlation/` |
-| Documentação comum das rotas protegidas | `src/core/presentation/http/openapi/` |
-| Consultas da wallet | `src/modules/wallet/presentation/http/` |
-| Abertura da wallet e transações | `src/modules/wagering/presentation/http/` |
+| Filtro de erros e tabela de status | `src/shared/adapters/inbound/http/errors/` |
+| Validação com o Zod | `src/shared/adapters/inbound/http/validation/` |
+| Schema e resposta do dinheiro | `src/shared/adapters/inbound/http/money/` |
+| Correlation id | `src/shared/adapters/inbound/http/correlation/` |
+| Documentação comum das rotas protegidas | `src/shared/adapters/inbound/http/openapi/` |
+| Consultas da wallet | `src/modules/wallet/adapters/inbound/http/` |
+| Abertura da wallet e transações | `src/modules/wagering/adapters/inbound/http/` |
 | Leitores do banco | `infrastructure/database/readers/` |
 
 ## Testes
 
 | Teste | O que prova |
 |---|---|
-| `tests/unit/core/presentation/http/` | O filtro de erros com cada código, a validação, o correlation id e o dinheiro |
-| `tests/unit/modules/*/presentation/http/` | O cursor, os schemas de cada rota e o formato de cada resposta |
+| `tests/unit/shared/adapters/inbound/http/` | O filtro de erros com cada código, a validação, o correlation id e o dinheiro |
+| `tests/unit/modules/*/adapters/inbound/http/` | O cursor, os schemas de cada rota e o formato de cada resposta |
 | `tests/end-to-end/wagering-api-authentication.end-to-end.spec.ts` | A API com a autenticação ligada: `401`, `403` por scope, `403` por provedor e o `404` que esconde a transação de outro provedor |
 | `tests/scenarios/api-scenarios.ts` | A API de verdade, em três instâncias, contra o Postgres. Explicado em [testes](testing.md) |

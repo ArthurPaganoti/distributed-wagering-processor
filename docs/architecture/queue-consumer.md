@@ -105,7 +105,7 @@ volta e é mandada de novo; a DLQ pode ter uma cópia a mais, o que é seguro.
 ### Retry e limite de tentativas
 
 O backoff é exponencial: 1, 2, 4 e 8 segundos, até o máximo de 300. A conta fica numa função só,
-`exponentialBackoffDelay` (`src/core/domain/retry/`), que a outbox também usa. O worker muda a visibilidade da
+`exponentialBackoffDelay` (`src/shared/domain/retry/`), que a outbox também usa. O worker muda a visibilidade da
 mensagem (`ChangeMessageVisibility`), e o SQS a entrega de novo depois desse tempo.
 
 O limite é de 5 entregas, o mesmo `maxReceiveCount` da DLQ configurada na fila. Na quinta, o worker
@@ -153,21 +153,21 @@ desafio pede.
 
 | Peça | Pasta |
 |---|---|
-| `InboxMessage` | `src/core/domain/inbox/` |
-| `InboxRepositoryPort` | `src/core/application/ports/` |
-| Tipos comuns da fila (`QueueMessageHandler`, `QueueDecision`) | `src/core/presentation/queue/` |
-| Mensagem e consumidor | `src/modules/wagering/presentation/queue/` |
+| `InboxMessage` | `src/integration/domain/inbox/` |
+| `InboxRepositoryPort` | `src/integration/application/ports/` |
+| Tipos comuns da fila (`QueueMessageHandler`, `QueueDecision`) | `src/shared/adapters/inbound/messaging/` |
+| Mensagem e consumidor | `src/modules/wagering/adapters/inbound/messaging/` |
 | `RecordWagerTransactionFailureUseCase` | `src/modules/wagering/application/use-cases/` |
 | `SqsQueuePoller` | `infrastructure/messaging/` |
 | Inbox no banco | `infrastructure/database/` (record, mapper e repositório) |
-| Ponto de entrada | `src/worker.ts` e `src/worker.module.ts` |
+| Ponto de entrada | `src/worker.ts` e `src/composition/worker.module.ts` |
 
 ## Testes
 
 | Teste | O que prova |
 |---|---|
-| `tests/unit/modules/wagering/presentation/queue/` | A leitura da mensagem e cada decisão do consumidor, inclusive o backoff e o limite |
-| `tests/unit/modules/wagering/application/use-cases/queue-delivery.use-case.spec.ts` | A inbox no caso de uso e a gravação do `FAILED` |
+| `tests/unit/modules/wagering/adapters/inbound/messaging/` | A leitura da mensagem e cada decisão do consumidor, inclusive o backoff e o limite |
+| `tests/unit/integration/application/queue-delivery.spec.ts` | A inbox no caso de uso e a gravação do `FAILED` |
 | `tests/integration/messaging/wager-transaction-worker.integration.spec.ts` | O worker com filas temporárias no MiniStack e o Postgres: ack, entrega repetida, morte entre o commit e o ack, DLQ, retry, `FAILED` e parada |
 | `tests/end-to-end/worker.end-to-end.spec.ts` | O `src/worker.ts` como processo de verdade: consome a fila, publica os eventos, sai com 0 no SIGTERM e recusa subir com configuração inválida |
 | `tests/scenarios/api-scenarios.ts` | Três workers e três APIs juntos, explicado em [testes](testing.md) |

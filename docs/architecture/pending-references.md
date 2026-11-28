@@ -205,8 +205,8 @@ transação. O id da transação liga os eventos do worker ao evento de pendente
 
 | Teste | O que prova |
 |---|---|
-| `tests/unit/modules/wagering/domain/wager-transaction.spec.ts` | A contagem, o backoff, o limite, os dois códigos de rejeição e que só uma pendente aceita tentativa |
-| `tests/unit/modules/wagering/application/use-cases/retry-pending-references.use-case.spec.ts` | Cada resultado da tentativa, os eventos, a transação que já terminou e a falha de uma transação sem derrubar o lote |
+| `tests/unit/modules/wagering/domain/entities/wager-transaction.spec.ts` | A contagem, o backoff, o limite, os dois códigos de rejeição e que só uma pendente aceita tentativa |
+| `tests/unit/modules/wagering/application/use-cases/retry-pending-references/retry-pending-references.use-case.spec.ts` | Cada resultado da tentativa, os eventos, a transação que já terminou e a falha de uma transação sem derrubar o lote |
 | `tests/integration/database/schema/wager-transactions.integration.spec.ts` | Cada garantia nova no banco |
 | `tests/integration/database/migrations.integration.spec.ts` | A migration sobe, desce e mantém a trigger original quando desfeita |
 | `tests/integration/wagering/pending-reference-retry.integration.spec.ts` | Com o Postgres: a reserva, o lease, duas reservas simultâneas, dois workers sobre a mesma pendente, um `REFUND` e um `ROLLBACK` da mesma `BET`, a troca de worker depois de uma queda, a referência chegando no meio da tentativa, a pendente acordada pela referência e a pendente travada que é pulada sem espera |

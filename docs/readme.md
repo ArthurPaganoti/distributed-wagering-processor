@@ -9,7 +9,7 @@ Explicação detalhada de cada parte do projeto. O resumo das decisões fica no
 | Documento | Conteúdo |
 |---|---|
 | [Setup](guides/setup.md) | Como rodar o projeto do zero |
-| [Desenvolvimento](guides/development.md) | Comandos, migrations, onde colocar cada coisa, regras de código e commits |
+| [Convenções](guides/conventions.md) | Onde fica cada coisa e as regras que segui no código, nos testes, nas migrations e nos commits |
 
 ## Arquitetura
 

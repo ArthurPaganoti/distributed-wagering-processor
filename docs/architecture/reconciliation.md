@@ -78,7 +78,7 @@ negativo, que é reportado como divergência, em vez de quebrar a leitura.
 | `reconciliationTotalsOf` | Na `WalletReaderPort` e no `MikroOrmWalletReader`, a consulta única |
 | `ReconciliationRecorderPort` | `src/modules/wallet/application/ports/`: o caso de uso avisa o resultado, sem saber de log ou de métrica |
 | `PrometheusReconciliationRecorder` | `infrastructure/observability/`: escreve o log e soma as métricas |
-| A rota | `src/modules/wallet/presentation/http/wallets.controller.ts` |
+| A rota | `src/modules/wallet/adapters/inbound/http/wallets.controller.ts` |
 
 ## Métricas
 
@@ -113,8 +113,8 @@ reconcilia não lê nem movimenta wallets por essa permissão.
 
 | Teste | O que prova |
 |---|---|
-| `tests/unit/modules/wallet/domain/wallet-reconciliation.spec.ts` | A diferença com sinal, a consistência e a contagem inválida |
-| `tests/unit/modules/wallet/application/use-cases/reconcile-wallet.use-case.spec.ts` | O resultado é registrado, a divergência não corrige nada e a wallet inexistente |
+| `tests/unit/modules/wallet/domain/value-objects/wallet-reconciliation.spec.ts` | A diferença com sinal, a consistência e a contagem inválida |
+| `tests/unit/modules/wallet/application/use-cases/reconcile-wallet/reconcile-wallet.use-case.spec.ts` | O resultado é registrado, a divergência não corrige nada e a wallet inexistente |
 | `tests/unit/infrastructure/observability/` | O log e as métricas de cada resultado, e a exposição no formato do Prometheus |
 | `tests/integration/wallet/wallet-reconciliation.integration.spec.ts` | Com o Postgres: a soma de todo o ledger, a divergência forçada para cima e para baixo, e nenhuma divergência falsa com apostas entrando ao mesmo tempo |
 | `tests/end-to-end/wallet-reconciliation.end-to-end.spec.ts` | Pela API: o formato exato do desafio, a divergência na resposta e em `/metrics`, `404` e `400` |

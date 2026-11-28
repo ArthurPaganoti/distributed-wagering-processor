@@ -50,8 +50,8 @@ Cada repositório implementa uma porta da camada de aplicação:
 |---|---|---|
 | `WalletRepositoryPort` | `wallet/application/ports/` | `MikroOrmWalletRepository` |
 | `WagerTransactionRepositoryPort` | `wagering/application/ports/` | `MikroOrmWagerTransactionRepository` |
-| `OutboxRepositoryPort` | `core/application/ports/` | `MikroOrmOutboxRepository` |
-| `InboxRepositoryPort` | `core/application/ports/` | `MikroOrmInboxRepository` |
+| `OutboxRepositoryPort` | `integration/application/ports/` | `MikroOrmOutboxRepository` |
+| `InboxRepositoryPort` | `integration/application/ports/` | `MikroOrmInboxRepository` |
 
 Os métodos são poucos e dizem exatamente o que fazem no banco:
 
@@ -137,7 +137,7 @@ transações já confirmaram, o que o claim da idempotency key precisa.
 
 ## Identificadores e relógio
 
-O domínio não gera ids nem lê o relógio. Quem faz isso são duas portas do `core/`:
+O domínio não gera ids nem lê o relógio. Quem faz isso são duas portas do `shared/`:
 
 | Porta | Implementação | O que faz |
 |---|---|---|

@@ -32,7 +32,7 @@ nos níveis de erro.
 
 Para todo log de uma requisição ou de uma mensagem levar os mesmos ids sem passá-los de mão em
 mão, há um contexto por requisição e por mensagem, feito com o `AsyncLocalStorage` do Node e
-escondido atrás da porta `LogContextPort` (`src/core/application/ports/`):
+escondido atrás da porta `LogContextPort` (`src/shared/application/ports/`):
 
 - o middleware do correlation id abre o contexto com o `correlationId`, e o resto da requisição
   roda dentro dele;
@@ -114,7 +114,7 @@ pelo lock da wallet seria o próximo passo para ver wallets disputadas.
 
 ## Onde as métricas são contadas
 
-Os casos de uso e o consumidor avisam a porta `TelemetryPort` (`src/core/application/ports/`), com
+Os casos de uso e o consumidor avisam a porta `TelemetryPort` (`src/shared/application/ports/`), com
 métodos de negócio: transação submetida, retry agendado, mensagem na DLQ, conflito de lock, eventos
 publicados. O adapter `PrometheusTelemetry` (`infrastructure/observability/`) transforma esses
 avisos em métricas e escreve o log de cada transação. O domínio e os casos de uso não importam o
@@ -155,9 +155,9 @@ worker.
 | `tests/unit/infrastructure/observability/async-log-context.spec.ts` | O contexto atravessa o código assíncrono, se combina e não vaza entre requisições simultâneas |
 | `tests/unit/infrastructure/observability/prometheus-telemetry.spec.ts` | Cada métrica, a duplicata contada à parte e o log sem valor |
 | `tests/unit/infrastructure/observability/outbox-backlog-gauge.spec.ts` | O gauge mantém o último valor com o banco fora do ar |
-| `tests/unit/modules/wagering/application/use-cases/submit-wager-transaction.use-case.spec.ts` | O canal, a duração, as duas duplicatas e os conflitos de lock |
-| `tests/unit/modules/wagering/presentation/queue/wager-transaction-consumer.spec.ts` | O contexto de cada mensagem, o retry e a DLQ |
-| `tests/unit/core/presentation/http/` | O contexto de cada requisição e o log do fim da requisição, sem a query |
+| `tests/unit/modules/wagering/application/use-cases/submit-wager-transaction/submit-wager-transaction.use-case.spec.ts` | O canal, a duração, as duas duplicatas e os conflitos de lock |
+| `tests/unit/modules/wagering/adapters/inbound/messaging/wager-transaction-consumer.spec.ts` | O contexto de cada mensagem, o retry e a DLQ |
+| `tests/unit/shared/adapters/inbound/http/` | O contexto de cada requisição e o log do fim da requisição, sem a query |
 | `tests/integration/observability/outbox-backlog-gauge.integration.spec.ts` | Os gauges da outbox com o Postgres |
 | `tests/end-to-end/main.end-to-end.spec.ts` e `worker.end-to-end.spec.ts` | Os processos de verdade: toda linha é JSON, os ids estão lá, o valor da aposta não, e o worker responde as métricas e o health na própria porta |
 | `tests/scenarios/api-scenarios.ts` | Nas três APIs e nos três workers: cada métrica sobe com a operação que a causa, o log da API leva o `correlationId` e o da fila leva o `messageId`, e todas as linhas de log de todos os processos são JSON e não trazem dinheiro |

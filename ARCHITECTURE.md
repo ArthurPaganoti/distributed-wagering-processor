@@ -38,17 +38,19 @@ Detalhes: [docs/architecture/local-environment.md](docs/architecture/local-envir
 
 ## Estrutura do código
 
-Arquitetura hexagonal, organizada nas camadas do DDD e por contexto de negócio. Em `src/modules/`
-fica um módulo por contexto (`wallet/`, `wagering/` e `health/`), cada um com domínio, casos de
-uso e entrada (`presentation/`). Em `src/core/` fica o que todos compartilham, como o `Money`, a
-autenticação e o Swagger. Em `infrastructure/`, na raiz do projeto, fica tudo o que fala
-com o mundo de fora: banco, filas e configuração.
+Arquitetura hexagonal, com as camadas do DDD dentro de cada contexto de negócio. Em `src/modules/`
+fica um módulo por contexto (`wagering/`, `wallet/` e `operations/`), cada um com `domain/`,
+`application/` e `adapters/inbound/`, onde ficam os controllers e o consumidor da fila. Em
+`src/shared/` fica o pouco que todos usam, como o `Money` e a autenticação, e em `src/integration/`
+a fronteira com outros sistemas: o envelope dos eventos, a outbox e a inbox. Em
+`src/composition/`, os módulos raiz da API e do worker. Em `infrastructure/`, na raiz do projeto,
+ficam os adapters de saída: banco, filas, configuração, logs e métricas.
 
-A regra que importa é a das dependências: o domínio não importa nada de fora, o `core/` não
-conhece nenhum módulo, `wallet/` não conhece `wagering/`, e só os módulos raiz e os pontos de
-entrada importam da infraestrutura, para montar a aplicação. A API e o worker são dois processos
-saídos do mesmo código. Mensageria não é um módulo: o consumidor da
-fila é uma entrada do contexto de apostas, e a outbox e o SQS ficam na infraestrutura.
+A regra que importa é a das dependências: o domínio não importa nada de fora, `shared/` não
+conhece nenhum contexto, `wallet/` não conhece `wagering/`, e só a `composition/` e os pontos de
+entrada importam da infraestrutura. Os módulos da infraestrutura que entregam portas são globais,
+então o módulo de cada contexto pede as portas pelo token e nunca importa a infraestrutura. A API e
+o worker são dois processos saídos do mesmo código.
 
 Detalhes: [docs/architecture/code-structure.md](docs/architecture/code-structure.md)
 
@@ -120,7 +122,7 @@ Detalhes: [docs/architecture/wager-transaction.md](docs/architecture/wager-trans
 
 ## Eventos de integração
 
-Todo evento herda de `IntegrationEvent<T>`, uma base no `core/` com o envelope do desafio:
+Todo evento herda de `IntegrationEvent<T>`, uma base em `integration/contracts/` com o envelope do desafio:
 `eventId`, `eventType`, `version`, `aggregateId`, `correlationId`, `causationId`, `occurredAt` e
 `data`. O tipo e a versão ficam na própria subclasse, e um evento só nasce pela factory `from`.
 

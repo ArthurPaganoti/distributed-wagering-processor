@@ -1,7 +1,7 @@
 # Money
 
 O `Money` representa qualquer valor em dinheiro do sistema: saldo, aposta, prêmio, estorno. Ele
-fica em `src/core/domain/money/`, porque é usado pela wallet e pelas apostas.
+fica em `src/shared/domain/money/`, porque é usado pela wallet e pelas apostas.
 
 ## Por que não usar `number`
 
@@ -91,7 +91,7 @@ moedas diferentes é recusada, e isso é testado.
 
 ## Erros
 
-Os erros do `Money` herdam de `DomainError` (`src/core/errors/`), que carrega um código estável e
+Os erros do `Money` herdam de `DomainError` (`src/shared/errors/`), que carrega um código estável e
 legível por máquina:
 
 | Erro | Código |
