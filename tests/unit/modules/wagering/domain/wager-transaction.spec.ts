@@ -14,6 +14,7 @@ import {
 import { ReferenceOutcome } from '../../../../../src/modules/wagering/domain/reference-evaluation.js';
 import {
   type CreateWagerTransactionProps,
+  describeOpeningPayload,
   internalProviderId,
   WagerTransaction,
   type WagerTransactionState,
@@ -296,6 +297,49 @@ describe('WagerTransaction', () => {
       expect(() =>
         WagerTransaction.createOpening({ ...openingProps, money }),
       ).toThrow(InvalidTransactionAmountError);
+    });
+  });
+
+  describe('describeOpeningPayload', () => {
+    it('describes the business fields of the opening of a wallet', () => {
+      const money = brl('1000.00');
+
+      expect(
+        describeOpeningPayload({
+          walletId: 'wallet-1',
+          playerId: 'player-1',
+          money,
+        }),
+      ).toEqual({
+        providerId: internalProviderId,
+        externalTransactionId: 'opening:wallet-1',
+        playerId: 'player-1',
+        walletId: 'wallet-1',
+        roundId: 'opening:wallet-1',
+        gameId: 'opening:wallet-1',
+        kind: WagerTransactionKind.Opening,
+        money,
+        referenceExternalTransactionId: undefined,
+      });
+    });
+
+    it('matches the fields of the opening transaction', () => {
+      const props = {
+        id: 'transaction-opening',
+        walletId: 'wallet-1',
+        playerId: 'player-1',
+        money: brl('1000.00'),
+        payloadHash: 'opening-hash',
+        createdAt,
+      };
+      const opening = WagerTransaction.createOpening(props);
+      const payload = describeOpeningPayload(props);
+
+      expect(opening.providerId).toBe(payload.providerId);
+      expect(opening.externalTransactionId).toBe(payload.externalTransactionId);
+      expect(opening.roundId).toBe(payload.roundId);
+      expect(opening.gameId).toBe(payload.gameId);
+      expect(opening.kind).toBe(payload.kind);
     });
   });
 

@@ -1,0 +1,15 @@
+import type { OutboxRepositoryPort } from '../../../../core/application/ports/outbox-repository.port.js';
+import type { WalletRepositoryPort } from '../../../wallet/application/ports/wallet-repository.port.js';
+import type { WagerTransactionRepositoryPort } from './wager-transaction-repository.port.js';
+
+export interface WageringRepositories {
+  readonly wallets: WalletRepositoryPort;
+  readonly wagerTransactions: WagerTransactionRepositoryPort;
+  readonly outbox: OutboxRepositoryPort;
+}
+
+export abstract class WageringUnitOfWorkPort {
+  abstract run<Result>(
+    work: (repositories: WageringRepositories) => Promise<Result>,
+  ): Promise<Result>;
+}

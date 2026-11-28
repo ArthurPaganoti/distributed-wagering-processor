@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { MikroOrmModule } from '@mikro-orm/nestjs';
-import { PostgreSqlDriver } from '@mikro-orm/postgresql';
+import { MikroORM, PostgreSqlDriver } from '@mikro-orm/postgresql';
+import { WageringUnitOfWorkPort } from '../../src/modules/wagering/application/ports/wagering-unit-of-work.port.js';
 import { DatabaseConfiguration } from '../configuration/database/database-configuration.js';
+import { MikroOrmWageringUnitOfWork } from './mikro-orm-wagering-unit-of-work.js';
 import { createMikroOrmOptions } from './mikro-orm.options.js';
 
 @Module({
@@ -15,5 +17,14 @@ import { createMikroOrmOptions } from './mikro-orm.options.js';
       }),
     }),
   ],
+  providers: [
+    {
+      provide: WageringUnitOfWorkPort,
+      inject: [MikroORM],
+      useFactory: (objectRelationalMapper: MikroORM) =>
+        new MikroOrmWageringUnitOfWork(objectRelationalMapper),
+    },
+  ],
+  exports: [WageringUnitOfWorkPort],
 })
 export class DatabaseModule {}

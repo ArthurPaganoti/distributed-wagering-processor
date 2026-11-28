@@ -23,12 +23,36 @@ import {
   type WagerTransactionKindPolicy,
   wagerTransactionKindPolicies,
 } from './wager-transaction-kind-policy.js';
+import type { WagerTransactionPayload } from './wager-transaction-payload.js';
 import {
   allowedStatusTransitions,
   WagerTransactionStatus,
 } from './wager-transaction-status.js';
 
 export const internalProviderId = 'internal';
+
+export interface OpeningPayloadProps {
+  readonly walletId: string;
+  readonly playerId: string;
+  readonly money: Money;
+}
+
+export function describeOpeningPayload(
+  props: OpeningPayloadProps,
+): WagerTransactionPayload {
+  const openingIdentifier = `opening:${props.walletId}`;
+  return {
+    providerId: internalProviderId,
+    externalTransactionId: openingIdentifier,
+    playerId: props.playerId,
+    walletId: props.walletId,
+    roundId: openingIdentifier,
+    gameId: openingIdentifier,
+    kind: WagerTransactionKind.Opening,
+    money: props.money,
+    referenceExternalTransactionId: undefined,
+  };
+}
 
 export interface CreateWagerTransactionProps {
   readonly id: string;
@@ -46,11 +70,8 @@ export interface CreateWagerTransactionProps {
   readonly createdAt: Date;
 }
 
-export interface CreateOpeningTransactionProps {
+export interface CreateOpeningTransactionProps extends OpeningPayloadProps {
   readonly id: string;
-  readonly walletId: string;
-  readonly playerId: string;
-  readonly money: Money;
   readonly payloadHash: string;
   readonly createdAt: Date;
 }
@@ -114,26 +135,17 @@ export class WagerTransaction {
   }
 
   static createOpening(props: CreateOpeningTransactionProps): WagerTransaction {
-    const kind = WagerTransactionKind.Opening;
+    const payload = describeOpeningPayload(props);
     WagerTransaction.assertAmount(
-      kind,
-      props.money,
-      wagerTransactionKindPolicies[kind],
+      payload.kind,
+      payload.money,
+      wagerTransactionKindPolicies[payload.kind],
     );
-    const openingIdentifier = `opening:${props.walletId}`;
     return WagerTransaction.pending({
+      ...payload,
       id: props.id,
-      providerId: internalProviderId,
-      externalTransactionId: openingIdentifier,
-      idempotencyKey: openingIdentifier,
+      idempotencyKey: payload.externalTransactionId,
       payloadHash: props.payloadHash,
-      walletId: props.walletId,
-      playerId: props.playerId,
-      roundId: openingIdentifier,
-      gameId: openingIdentifier,
-      kind,
-      money: props.money,
-      referenceExternalTransactionId: undefined,
       createdAt: props.createdAt,
     });
   }

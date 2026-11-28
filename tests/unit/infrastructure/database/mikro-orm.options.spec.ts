@@ -4,6 +4,10 @@ import {
   createMikroOrmOptions,
   migrationsPath,
 } from '../../../../infrastructure/database/mikro-orm.options.js';
+import { OutboxMessageRecord } from '../../../../infrastructure/database/records/outbox-message.record.js';
+import { WagerTransactionRecord } from '../../../../infrastructure/database/records/wager-transaction.record.js';
+import { WalletRecord } from '../../../../infrastructure/database/records/wallet.record.js';
+import { WalletLedgerEntryRecord } from '../../../../infrastructure/database/records/wallet-ledger-entry.record.js';
 
 const database = {
   host: 'database-host',
@@ -36,11 +40,15 @@ describe('createMikroOrmOptions', () => {
     expect(options.extensions).toEqual([Migrator]);
   });
 
-  it('starts without entities and without warning about it', () => {
+  it('maps every table the application writes to', () => {
     const options = createMikroOrmOptions(database);
 
-    expect(options.entities).toEqual([]);
-    expect(options.discovery?.warnWhenNoEntities).toBe(false);
+    expect(options.entities).toEqual([
+      WalletRecord,
+      WagerTransactionRecord,
+      WalletLedgerEntryRecord,
+      OutboxMessageRecord,
+    ]);
   });
 
   it('reads typescript migrations from the migrations folder', () => {
