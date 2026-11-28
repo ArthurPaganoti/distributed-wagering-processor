@@ -230,6 +230,27 @@ contexto de apostas, porque cria uma `WagerTransaction`.
 
 Detalhes: [docs/architecture/wager-submission.md](docs/architecture/wager-submission.md)
 
+## API HTTP
+
+São seis rotas: abrir e consultar a wallet, listar o ledger, submeter e consultar transações pelo
+id interno e pelo id do provedor. Os controllers só validam o pedido, chamam o caso de uso e montam a
+resposta.
+
+Cada situação tem um status HTTP próprio, igual em todas as rotas, para o provedor decidir sem ler
+a mensagem: `200` processada, `202` esperando a referência, `400` pedido inválido, `409` conflito de
+idempotência, `422` rejeitada por regra de negócio e `503` falha passageira, com `Retry-After`. Todo
+erro tem um `code` estável, e um erro inesperado nunca mostra a mensagem interna.
+
+A entrada é validada com o Zod, e a mesma regra gera o schema do Swagger. Campos a mais são
+recusados, e o valor do dinheiro precisa vir como texto. O `Idempotency-Key` é obrigatório, o ledger
+é paginado por um cursor opaco e estável, e todo pedido tem um correlation id que volta na resposta e
+vai para os eventos.
+
+Uma falha do Postgres chega de vários jeitos, inclusive como um erro de rede sem classe do MikroORM.
+A infraestrutura reconhece todos eles e responde `503`.
+
+Detalhes: [docs/architecture/http-api.md](docs/architecture/http-api.md)
+
 ## Health checks e documentação da API
 
 `GET /health/live` diz se o processo está de pé, sem consultar nada externo. `GET /health/ready`
@@ -256,5 +277,9 @@ erro, e os mesmos fluxos rodam de novo no Postgres. Os testes de concorrência u
 com uma conexão por chamada: as duas apostas de `80.00` sobre `100.00`, a mesma aposta 50 vezes,
 wallets diferentes em paralelo e dois estornos juntos. Todos terminam conferindo que o saldo é igual
 ao reconstruído pelo ledger.
+
+O `bun run test:scenarios` sobe três instâncias da API e testa por HTTP todos os casos de sucesso e
+de erro, a concorrência entre as instâncias, uma instância morta com `kill -9` no meio da carga e o
+Postgres parado e de volta. No fim, confere as invariantes direto no banco.
 
 Detalhes: [docs/architecture/testing.md](docs/architecture/testing.md)

@@ -27,6 +27,7 @@ Explicação detalhada de cada parte do projeto. O resumo das decisões fica no
 | [Schema do banco](architecture/database-schema.md) | As cinco tabelas e cada garantia no banco: unicidade, imutabilidade e saldo |
 | [Persistência](architecture/persistence.md) | Records, mappers, repositórios, mapeamento do `Money` e a unidade de trabalho |
 | [Submissão de transação](architecture/wager-submission.md) | O fluxo, a ordem dos locks, a idempotência, as regras e a concorrência |
+| [API HTTP](architecture/http-api.md) | As rotas, o status de cada situação, a validação, o cursor do ledger e o correlation id |
 | [Health checks e documentação da API](architecture/health-and-api-documentation.md) | `/health/live`, `/health/ready` e o Swagger |
 | [Testes](architecture/testing.md) | Testes de unidade, integração e end-to-end |
 

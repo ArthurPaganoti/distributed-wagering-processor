@@ -1,8 +1,8 @@
 # Submissão de transação e concorrência
 
 O `SubmitWagerTransactionUseCase` recebe uma operação do provedor (aposta, prêmio, perda, estorno
-ou rollback) e a aplica. É o mesmo caso de uso para a entrada HTTP e para a fila, que chegam nos
-próximos passos. Ele fica em `src/modules/wagering/application/use-cases/`.
+ou rollback) e a aplica. É o mesmo caso de uso para a entrada HTTP, explicada em
+[API HTTP](http-api.md), e para a fila, que chega num passo próprio. Ele fica em `src/modules/wagering/application/use-cases/`.
 
 ## O fluxo
 
@@ -113,7 +113,16 @@ de uso porque o worker de `PENDING_REFERENCE` vai usar o mesmo caminho. A ordem 
 Passando por tudo, a transação vira `PROCESSED`. Se ela mexe no saldo, a wallet anda e o lançamento
 é gravado. O `LOSS` é processado sem lançamento, com o saldo atual como saldo observado.
 
-Toda rejeição guarda o saldo que a wallet tinha naquele momento, para o replay devolver o mesmo.
+As rejeições guardam o saldo que a wallet tinha naquele momento, para o replay devolver o mesmo.
+Há duas exceções, que não guardam saldo nenhum:
+
+| Rejeição | Por que fica sem saldo |
+|---|---|
+| `WALLET_OWNER_MISMATCH` | Quem mandou não é o dono da wallet. Devolver o saldo revelaria o saldo de outro jogador |
+| `CURRENCY_MISMATCH` | O saldo da wallet está numa moeda, e a transação, em outra. O saldo observado fica na moeda da transação, então gravar o da wallet mudaria a moeda dele no replay |
+
+Os testes contra a API pegaram esse caso: antes, o replay de uma aposta em USD numa wallet em BRL
+devolvia o saldo da wallet marcado como USD.
 
 A conferência do dono vem antes de tudo de propósito: uma transação para a wallet de outro jogador
 não deve revelar nada sobre ela. Ela vira uma rejeição gravada, e não um erro sem registro, porque o
@@ -157,7 +166,7 @@ faltando, nada muda e nenhum evento sai. Isso é para o worker, que vai tentar d
 | Conflito de idempotência | `IDEMPOTENCY_KEY_CONFLICT` e `EXTERNAL_TRANSACTION_CONFLICT` | Já existe uma transação gravada para aquela chave ou id |
 | Crédito acima do maior saldo possível | `AMOUNT_OUT_OF_RANGE` | O `Money` recusa o resultado, e a transação SQL é desfeita |
 
-O mapeamento de cada um para status HTTP chega com a API.
+O status HTTP de cada um está em [API HTTP](http-api.md#status-http).
 
 ## Concorrência
 
@@ -217,11 +226,12 @@ Todos terminam conferindo que o saldo da wallet é igual ao saldo reconstruído 
 
 ## Limitações
 
-- Os testes de concorrência deste passo rodam num processo só, com várias conexões. O teste com três
-  ou mais instâncias separadas chega nos testes de cenário.
-- A conferência do provedor autenticado só passa a valer quando a autenticação for ligada.
+- Os testes de integração rodam num processo só, com várias conexões. O mesmo cenário com três
+  instâncias separadas roda no script de cenários, explicado em [testes](testing.md).
+- A conferência do provedor autenticado só passa a valer quando a autenticação for ligada. Ela é
+  testada com o adapter de identidade trocado, em `tests/end-to-end/`.
 
 ## O que vem depois
 
-A API HTTP, o consumidor da fila com a inbox, o publisher da outbox e o worker de
-`PENDING_REFERENCE`, que vai reaproveitar o `WagerTransactionProcessor`.
+O consumidor da fila com a inbox, o publisher da outbox e o worker de `PENDING_REFERENCE`, que vai
+reaproveitar o `WagerTransactionProcessor`.

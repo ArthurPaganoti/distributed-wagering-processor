@@ -6,7 +6,8 @@ São três grupos:
 |---|---|---|
 | `bun run test` | Testes de unidade, em `tests/unit/` | Não |
 | `bun run test:integration` | Banco e filas de verdade: migrations, comando de migrations, cada garantia do schema, repositórios, submissão de transações com concorrência real, filas e DLQ | Sim |
-| `bun run test:end-to-end` | A aplicação inteira subindo, inclusive como processo separado | Sim |
+| `bun run test:end-to-end` | A aplicação inteira subindo, inclusive como processo separado e com a autenticação ligada | Sim |
+| `bun run test:scenarios` | A API de verdade, em três instâncias, contra o Postgres: todos os casos de sucesso e de erro, concorrência, quedas e invariantes | Sim |
 
 Nos testes de integração e end-to-end, nada de banco ou fila é substituído por mock: eles conversam
 com o Postgres e o MiniStack do `docker-compose.yml`, como o desafio exige. Só os testes de unidade
@@ -31,6 +32,33 @@ própria do pool, então são transações simultâneas de verdade. Eles termina
 da wallet é igual ao saldo reconstruído pelo ledger. Os testes que gravam de verdade não conseguem
 apagar o que gravaram, porque o banco proíbe `DELETE`, então cada teste cria wallets e jogadores
 novos, e o banco de testes é recriado pelas migrations no começo.
+
+## Cenários contra a API
+
+O `bun run test:scenarios` roda o `tests/scenarios/api-scenarios.ts`. Ele recria o banco de testes,
+sobe três instâncias da API como processos separados e manda as chamadas por HTTP, alternando entre
+as três. Cada cenário confere a resposta e, quando importa, o que ficou gravado no Postgres. No fim,
+ele mostra `ok` ou `FALHOU` em cada cenário e sai com erro se algum falhar.
+
+| Grupo | O que cobre |
+|---|---|
+| Health e HTTP | Health checks sem autenticação, correlation id, rota e método inexistentes, corpo que não é JSON, payload grande demais, Swagger em cada instância |
+| Wallets | Abertura com e sem saldo, duplicada, criação simultânea, cada entrada inválida, consulta |
+| Transações | Cada tipo, cada código de rejeição, cada erro de entrada, sem gravar nada quando o pedido é recusado |
+| Idempotência | Replay de cada resultado, o mesmo payload escrito de outro jeito, conflito por cada campo, chave por provedor, a mesma chave ao mesmo tempo com payloads diferentes |
+| Referências | Cada combinação proibida, outra rodada, outra wallet, outro provedor, a própria transação, referência que ainda não chegou |
+| Ledger | Paginação, cursor estável enquanto entram movimentos, leitura durante escritas, wallet aberta com zero |
+| Concorrência | As duas apostas de `80.00` sobre `100.00` dez vezes em instâncias diferentes, a mesma aposta 50 vezes, 30 apostas disputando o saldo, 20 wallets em paralelo, estornos simultâneos |
+| Quedas | As três instâncias reiniciadas, uma instância morta com `kill -9` no meio de 300 apostas, o Postgres parado e de volta, uma instância sem banco |
+| Invariantes no banco | Saldo igual ao ledger em toda wallet, nenhum saldo negativo, versões sem buraco, um lançamento por transação que mexe no saldo, nenhuma reversão dupla, um evento por resultado, colunas de dinheiro em `numeric(20,2)` e ledger que não aceita alteração |
+
+Dois cenários mexem no ambiente local: o de `kill -9` mata uma das instâncias que o próprio script
+subiu, e o do Postgres para o container `wagering-postgres` e liga de novo, mesmo se o cenário falhar.
+Os dados ficam no volume do Docker.
+
+O cenário do `kill -9` confere que a instância morreu com pedidos em andamento e com parte das
+apostas já confirmada. Sem essa conferência, ele passaria mesmo se a instância morresse antes da
+primeira aposta, sem provar nada.
 
 Os testes usam um banco separado, o `wagering_test`, que eles mesmos criam se não existir. Assim, rodar os
 testes nunca mexe nos dados do banco de desenvolvimento.

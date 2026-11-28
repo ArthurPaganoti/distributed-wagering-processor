@@ -92,6 +92,11 @@ O mapeamento HTTP desta camada segue o padrão do resto da API:
 | Scope insuficiente | `403` | `AUTH_FORBIDDEN` | Não, é configuração |
 | Provedor do token ≠ provedor da operação | `403` | `AUTH_PROVIDER_MISMATCH` | Não, o payload está errado |
 
+Essas regras de vínculo já estão nos casos de uso. Com o adapter atual, que não informa provedor,
+elas não disparam. Quando um adapter de verdade informar o provedor, elas passam a valer sem mudar o
+código. Os testes conferem isso trocando o adapter por um que devolve um provedor fixo (veja
+[API HTTP](http-api.md#autenticação)).
+
 ## Canal SQS
 
 Conforme o escopo do desafio, as mensagens da fila são **canal interno confiável**: não

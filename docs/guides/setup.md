@@ -49,7 +49,7 @@ A API fica disponível em `http://localhost:3000`, e a documentação das rotas 
 | Containers de pé | `docker compose ps` mostra `postgres` e `ministack` como `healthy` |
 | Filas criadas | `docker compose logs queue-setup` mostra as três filas criadas |
 | Aplicação pronta | `curl localhost:3000/health/ready` responde `200` com `postgres` e `sqs` como `up` |
-| Testes passando | `bun run test`, `bun run test:integration` e `bun run test:end-to-end` |
+| Testes passando | `bun run test`, `bun run test:integration`, `bun run test:end-to-end` e `bun run test:scenarios` |
 
 ## Problemas comuns
 

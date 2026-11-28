@@ -76,15 +76,19 @@ isso, para montar a aplicação.
 As pastas vão aparecendo conforme o código delas é escrito. Hoje já existem:
 
 - o `core/`, com o `Money`, a base dos eventos de integração, a `OutboxMessage`, os erros de
-  domínio e de aplicação, as portas compartilhadas, a autenticação e o Swagger;
+  domínio e de aplicação, as portas compartilhadas, a autenticação, o Swagger e as peças comuns da
+  API: o filtro de erros, a validação, o dinheiro e o correlation id;
 - o módulo `health/`;
-- `wallet/`, com o domínio (`Wallet`, `WalletLedgerEntry` e o evento `WalletBalanceChanged`) e, na
-  aplicação, a porta do repositório e os erros;
-- `wagering/`, com o domínio (`WagerTransaction` e os seus três eventos) e, na aplicação, as portas,
-  o `WagerTransactionProcessor` e os casos de uso de submissão e de abertura da wallet.
+- `wallet/`, com o domínio (`Wallet`, `WalletLedgerEntry` e o evento `WalletBalanceChanged`), na
+  aplicação as portas do repositório e do leitor, os erros e as consultas, e as rotas de consulta
+  da wallet;
+- `wagering/`, com o domínio (`WagerTransaction` e os seus três eventos), na aplicação as portas, o
+  `WagerTransactionProcessor` e os casos de uso de submissão, de abertura da wallet e de consulta, e
+  as rotas de transação e de abertura da wallet.
 
 A abertura da wallet fica em `wagering/`, e não em `wallet/`, porque ela cria a transação interna
-`OPENING`, que é do contexto de apostas.
+`OPENING`, que é do contexto de apostas. Pelo mesmo motivo, a rota `POST /wallets` fica em
+`wagering/presentation/http/`, enquanto as consultas da wallet ficam em `wallet/presentation/http/`.
 
 Dentro de cada pasta de `infrastructure/`, o arquivo `*.module.ts` fica na raiz da pasta, e o
 resto vai para subpastas conforme cresce: os erros em `errors/` e cada parte em uma pasta
@@ -93,7 +97,7 @@ pasta cheia de arquivos soltos.
 
 `infrastructure/configuration/database/` e `infrastructure/database/` são coisas diferentes: a
 primeira só lê as variáveis do Postgres; a segunda é o banco em si, com o MikroORM, as migrations,
-os records, os mappers, os repositórios e a unidade de trabalho. `infrastructure/system/` tem o
+os records, os mappers, os repositórios, os leitores e a unidade de trabalho. `infrastructure/system/` tem o
 relógio e o gerador de ids.
 
 Algumas escolhas de nome:

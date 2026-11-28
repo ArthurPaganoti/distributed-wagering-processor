@@ -14,6 +14,7 @@ Como trabalhar no projeto no dia a dia.
 | `bun run test` | Testes de unidade |
 | `bun run test:integration` | Testes de integração, com Postgres e MiniStack de verdade |
 | `bun run test:end-to-end` | Testes da aplicação inteira subindo |
+| `bun run test:scenarios` | Sobe três instâncias da API e testa todos os cenários por HTTP |
 | `bun run openapi:export` | Gera de novo o `docs/swagger/openapi.json` |
 | `bun run migration:create --name=nome_da_migration` | Cria uma migration nova, vazia |
 | `bun run migration:up` | Aplica as migrations pendentes |

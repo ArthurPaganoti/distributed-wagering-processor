@@ -81,6 +81,11 @@ Fiz assim por dois motivos:
   acompanhar. Os records lidos são carregados sem identity map (`disableIdentityMap`), porque
   viram objetos do domínio logo em seguida.
 
+As consultas da API usam leitores separados, em `infrastructure/database/readers/`:
+`MikroOrmWalletReader` e `MikroOrmWagerTransactionReader`. Eles implementam as portas
+`WalletReaderPort` e `WagerTransactionReaderPort`, leem sem lock e fora de transação, porque uma
+consulta não decide nada sobre o saldo.
+
 O que eu uso do MikroORM: o mapeamento das colunas, a conversão de tipos, o `transactional()`, o
 `LockMode.PESSIMISTIC_WRITE` e a tradução dos erros do driver em exceções com o nome da constraint.
 
@@ -96,6 +101,10 @@ constraint:
 
 Qualquer outro erro passa sem tradução. Se acontecer, é bug ou falha de infraestrutura, e não
 regra de negócio.
+
+Uma falha passageira do banco, como a conexão recusada, vira `TemporarilyUnavailableError`
+(`TEMPORARILY_UNAVAILABLE`) na unidade de trabalho e nos leitores. A lista do que conta como
+passageiro está em [API HTTP](http-api.md#falha-passageira).
 
 O `recordMovement` também lança `ConcurrentWalletUpdateError` (`CONCURRENT_WALLET_UPDATE`) quando o
 `UPDATE` não encontra a wallet na versão esperada. Com o lock da wallet isso nunca deveria
@@ -140,6 +149,8 @@ gerador que conta (`generated-1`, `generated-2` e assim por diante).
 | Records | `infrastructure/database/records/` |
 | Mappers | `infrastructure/database/mappers/` |
 | Repositórios | `infrastructure/database/repositories/` |
+| Leitores das consultas | `infrastructure/database/readers/` |
+| Tradução das falhas passageiras | `infrastructure/database/translate-transient-failure.ts` |
 | Unidade de trabalho | `infrastructure/database/mikro-orm-wagering-unit-of-work.ts` |
 | Relógio e ids | `infrastructure/system/` |
 

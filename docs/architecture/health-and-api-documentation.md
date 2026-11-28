@@ -81,12 +81,18 @@ mudar alguma rota:
 bun run openapi:export
 ```
 
-Dois testes garantem que a documentação continua boa:
+Estes testes garantem que a documentação continua boa:
 
 - **Toda rota documentada.** Cada rota precisa de resumo, descrição e uma descrição para cada
   status que pode responder. Se alguém criar uma rota sem isso, o teste falha.
 - **Arquivo em dia.** O teste compara a especificação gerada com o `docs/swagger/openapi.json`. Se
   alguém mudar a API e esquecer de exportar, o teste falha.
+
+Os schemas dos corpos de entrada saem das mesmas regras do Zod que validam o pedido, pelo
+`z.toJSONSchema`. As respostas são descritas por classes com o `@ApiProperty`. As rotas protegidas
+usam o `ProtectedRouteDocumentation`, que documenta de uma vez o token, o header `x-correlation-id`
+e a resposta `503`. Um terceiro teste confere que o `POST /wagering/transactions` documenta um status
+para cada situação.
 
 Os textos da documentação (resumos e descrições) ficam em português. Os nomes de campos e os
 valores que a API devolve ficam em inglês, como no resto do código.
