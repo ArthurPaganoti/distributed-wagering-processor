@@ -114,4 +114,90 @@ describe('outbox_messages table', () => {
       });
     },
   );
+
+  describe('changes after the event is recorded', () => {
+    it('records the publication, the attempts and the next attempt', async () => {
+      await database.inRolledBackTransaction(async (session) => {
+        const message = await session.insert(
+          'outbox_messages',
+          outboxMessage(),
+        );
+
+        const [updated] = await session.execute(
+          'UPDATE outbox_messages SET attempts = 2, next_attempt_at = now(), published_at = now() WHERE id = $1 RETURNING *',
+          [message.id],
+        );
+
+        expect(updated?.['attempts']).toBe(2);
+        expect(updated?.['published_at']).not.toBeNull();
+      });
+    });
+
+    it.each([
+      ['payload', `payload = '{"eventId":"x"}'::jsonb`],
+      ['event type', "event_type = 'WalletBalanceChanged'"],
+      ['aggregate id', 'aggregate_id = gen_random_uuid()'],
+      ['occurrence date', "occurred_at = occurred_at + interval '1 second'"],
+    ])('refuses to change the %s', async (_description, assignment) => {
+      await database.inRolledBackTransaction(async (session) => {
+        const message = await session.insert(
+          'outbox_messages',
+          outboxMessage(),
+        );
+
+        const error = await databaseError(
+          session.execute(
+            `UPDATE outbox_messages SET ${assignment} WHERE id = $1`,
+            [message.id],
+          ),
+        );
+
+        expect(error.message).toContain('cannot change the event it carries');
+      });
+    });
+
+    it.each([
+      ['unpublish', 'published_at = NULL'],
+      ['publish again', "published_at = published_at + interval '1 second'"],
+    ])('refuses to %s a published event', async (_description, assignment) => {
+      await database.inRolledBackTransaction(async (session) => {
+        const message = await session.insert(
+          'outbox_messages',
+          outboxMessage(),
+        );
+
+        await session.execute(
+          'UPDATE outbox_messages SET published_at = now() WHERE id = $1',
+          [message.id],
+        );
+
+        const error = await databaseError(
+          session.execute(
+            `UPDATE outbox_messages SET ${assignment} WHERE id = $1`,
+            [message.id],
+          ),
+        );
+
+        expect(error.message).toContain('was already published');
+      });
+    });
+
+    it('refuses to lose attempts', async () => {
+      await database.inRolledBackTransaction(async (session) => {
+        const message = await session.insert(
+          'outbox_messages',
+          outboxMessage({ attempts: 3 }),
+        );
+
+        const error = await databaseError(
+          session.execute(
+            'UPDATE outbox_messages SET attempts = 2 WHERE id = $1',
+            [message.id],
+          ),
+        );
+
+        expect(error.message).toContain('cannot lose attempts');
+      });
+    });
+  });
 });
