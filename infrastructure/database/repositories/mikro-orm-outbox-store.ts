@@ -4,7 +4,6 @@ import {
   OutboxStorePort,
 } from '../../../src/core/application/ports/outbox-store.port.js';
 import { OutboxMessage } from '../../../src/core/domain/outbox/outbox-message.js';
-import { OutboxMessageRecord } from '../records/outbox-message.record.js';
 import { translateTransientFailure } from '../translate-transient-failure.js';
 
 type TimestampColumn = Date | string;
@@ -41,6 +40,23 @@ const claimDueMessagesSql = `
   )
   RETURNING id, aggregate_id, event_type, payload, occurred_at, attempts, next_attempt_at, published_at
 `;
+
+const outcomeRowPlaceholders =
+  '(?::uuid, ?::int, ?::timestamptz, ?::timestamptz)';
+
+function saveOutcomesSql(count: number): string {
+  const rows = Array.from({ length: count }, () => outcomeRowPlaceholders);
+
+  return `
+    UPDATE outbox_messages AS message
+    SET attempts = outcome.attempts,
+        next_attempt_at = outcome.next_attempt_at,
+        published_at = outcome.published_at
+    FROM (VALUES ${rows.join(', ')}) AS outcome (id, attempts, next_attempt_at, published_at)
+    WHERE message.id = outcome.id
+      AND message.published_at IS NULL
+  `;
+}
 
 function outboxMessageFromClaimedRow(row: ClaimedOutboxRow): OutboxMessage {
   return OutboxMessage.rehydrate({
@@ -82,22 +98,22 @@ export class MikroOrmOutboxStore extends OutboxStorePort {
   }
 
   async save(messages: readonly OutboxMessage[]): Promise<void> {
+    if (messages.length === 0) {
+      return;
+    }
+
+    const parameters = messages.flatMap((message) => [
+      message.id,
+      message.attempts,
+      message.nextAttemptAt ?? null,
+      message.publishedAt ?? null,
+    ]);
+
     await translateTransientFailure(() =>
       this.objectRelationalMapper.em
         .fork()
-        .transactional(async (entityManager) => {
-          for (const message of messages) {
-            await entityManager.nativeUpdate(
-              OutboxMessageRecord,
-              { id: message.id, publishedAt: null },
-              {
-                attempts: message.attempts,
-                nextAttemptAt: message.nextAttemptAt ?? null,
-                publishedAt: message.publishedAt ?? null,
-              },
-            );
-          }
-        }),
+        .getConnection()
+        .execute(saveOutcomesSql(messages.length), parameters),
     );
   }
 }

@@ -27,6 +27,16 @@ function batchEntryOf(
   };
 }
 
+function chunksOf<Item>(items: readonly Item[], size: number): Item[][] {
+  const chunks: Item[][] = [];
+
+  for (let start = 0; start < items.length; start += size) {
+    chunks.push(items.slice(start, start + size));
+  }
+
+  return chunks;
+}
+
 function failureReasonOf(entry: BatchResultErrorEntry): string {
   return `${entry.Code ?? unknownFailureCode}: ${entry.Message ?? missingFailureMessage}`;
 }
@@ -44,13 +54,36 @@ export class SqsEventPublisher extends EventPublisherPort {
   async publish(
     messages: readonly OutboxMessage[],
   ): Promise<PublicationReport> {
-    if (messages.length > maximumSqsBatchSize) {
-      throw new Error(
-        `SQS accepts at most ${String(maximumSqsBatchSize)} messages per batch`,
-      );
+    const queueUrl = await this.resolveQueueUrl();
+    const outcomes = await Promise.allSettled(
+      chunksOf(messages, maximumSqsBatchSize).map((chunk) =>
+        this.publishChunk(queueUrl, chunk),
+      ),
+    );
+    const publishedIds = new Set<string>();
+    const failureReasons: string[] = [];
+
+    for (const outcome of outcomes) {
+      if (outcome.status === 'rejected') {
+        failureReasons.push(String(outcome.reason));
+
+        continue;
+      }
+
+      for (const id of outcome.value.publishedIds) {
+        publishedIds.add(id);
+      }
+
+      failureReasons.push(...outcome.value.failureReasons);
     }
 
-    const queueUrl = await this.resolveQueueUrl();
+    return { publishedIds, failureReasons };
+  }
+
+  private async publishChunk(
+    queueUrl: string,
+    messages: readonly OutboxMessage[],
+  ): Promise<PublicationReport> {
     const batchResponse = await this.queueClient.send(
       new SendMessageBatchCommand({
         QueueUrl: queueUrl,

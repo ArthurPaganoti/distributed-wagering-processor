@@ -11,10 +11,7 @@ import { MikroOrmPendingReferenceStore } from '../infrastructure/database/reposi
 import { HealthModule } from '../infrastructure/health/health.module.js';
 import { MessagingModule } from '../infrastructure/messaging/messaging.module.js';
 import { OutboxPublisherLoop } from '../infrastructure/messaging/outbox-publisher-loop.js';
-import {
-  maximumSqsBatchSize,
-  SqsEventPublisher,
-} from '../infrastructure/messaging/sqs-event-publisher.js';
+import { SqsEventPublisher } from '../infrastructure/messaging/sqs-event-publisher.js';
 import { SqsQueuePoller } from '../infrastructure/messaging/sqs-queue-poller.js';
 import { ObservabilityModule } from '../infrastructure/observability/observability.module.js';
 import { registerOutboxBacklogGauges } from '../infrastructure/observability/outbox-backlog-gauge.js';
@@ -116,7 +113,7 @@ const outboxBacklogGaugesToken = Symbol('OutboxBacklogGauges');
           ),
           clock,
           {
-            batchSize: maximumSqsBatchSize,
+            batchSize: workerConfiguration.publisher.batchSize,
             leaseMilliseconds:
               workerConfiguration.publisher.leaseSeconds *
               millisecondsPerSecond,

@@ -9,6 +9,8 @@ import {
 } from '../environment/environment-validation.js';
 
 const defaultWorkerPort = 3001;
+const largestOutboxBatchSize = 1_000;
+const defaultOutboxBatchSize = 100;
 const longestLeaseSeconds = 3_600;
 const defaultLeaseSeconds = 30;
 const shortestPollIntervalMilliseconds = 10;
@@ -41,6 +43,11 @@ const pollIntervalMilliseconds = () =>
 const workerEnvironmentSchema = z
   .object({
     WORKER_PORT: networkPort.default(defaultWorkerPort),
+    OUTBOX_BATCH_SIZE: boundedWholeNumber(
+      1,
+      largestOutboxBatchSize,
+      defaultOutboxBatchSize,
+    ),
     OUTBOX_LEASE_SECONDS: leaseSeconds(),
     OUTBOX_POLL_INTERVAL_MILLISECONDS: pollIntervalMilliseconds(),
     PENDING_REFERENCE_MAXIMUM_ATTEMPTS: boundedWholeNumber(
@@ -76,6 +83,7 @@ const workerEnvironmentSchema = z
   );
 
 export interface OutboxPublisherSettings {
+  readonly batchSize: number;
   readonly leaseSeconds: number;
   readonly pollIntervalMilliseconds: number;
 }
@@ -105,6 +113,7 @@ export class WorkerConfiguration {
         new WorkerConfiguration(
           { port: parsed.WORKER_PORT },
           {
+            batchSize: parsed.OUTBOX_BATCH_SIZE,
             leaseSeconds: parsed.OUTBOX_LEASE_SECONDS,
             pollIntervalMilliseconds: parsed.OUTBOX_POLL_INTERVAL_MILLISECONDS,
           },

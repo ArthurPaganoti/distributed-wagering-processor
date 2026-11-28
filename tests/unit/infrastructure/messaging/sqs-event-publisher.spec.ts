@@ -156,19 +156,70 @@ describe('SqsEventPublisher', () => {
     expect((error as Error).message).toBe('The queue events.fifo has no url');
   });
 
-  it('refuses a batch bigger than sqs accepts', async () => {
-    const { client } = fakeClient(answerWith([]));
-    const messages = Array.from(
-      { length: maximumSqsBatchSize + 1 },
-      (_value, index) => message(`event-${String(index)}`),
+  it('splits more messages than sqs takes at once into batches of ten sent together', async () => {
+    const { client, commands } = fakeClient((command) =>
+      command instanceof GetQueueUrlCommand
+        ? { QueueUrl: 'url' }
+        : {
+            Successful: (command as SendMessageBatchCommand).input.Entries?.map(
+              (entry) => ({ Id: entry.Id }),
+            ),
+            Failed: [],
+          },
+    );
+    const messages = Array.from({ length: 25 }, (_value, index) =>
+      message(`event-${String(index)}`),
     );
 
-    const error = await rejectionOf(
-      new SqsEventPublisher(client, 'events.fifo').publish(messages),
+    const report = await new SqsEventPublisher(client, 'events.fifo').publish(
+      messages,
+    );
+    const batches = commands.filter(
+      (command) => command instanceof SendMessageBatchCommand,
+    ) as SendMessageBatchCommand[];
+
+    expect(batches.map((batch) => batch.input.Entries?.length)).toEqual([
+      maximumSqsBatchSize,
+      maximumSqsBatchSize,
+      5,
+    ]);
+    expect(report.publishedIds).toEqual(
+      new Set(messages.map((entry) => entry.id)),
+    );
+    expect(report.failureReasons).toEqual([]);
+  });
+
+  it('keeps the batches that went through when another one fails', async () => {
+    let batchNumber = 0;
+    const client = {
+      send: (command: unknown) => {
+        if (command instanceof GetQueueUrlCommand) {
+          return Promise.resolve({ QueueUrl: 'url' });
+        }
+
+        batchNumber += 1;
+
+        if (batchNumber === 2) {
+          return Promise.reject(new Error('sqs is overloaded'));
+        }
+
+        return Promise.resolve({
+          Successful: (command as SendMessageBatchCommand).input.Entries?.map(
+            (entry) => ({ Id: entry.Id }),
+          ),
+          Failed: [],
+        });
+      },
+    } as unknown as SQSClient;
+    const messages = Array.from({ length: 20 }, (_value, index) =>
+      message(`event-${String(index)}`),
     );
 
-    expect((error as Error).message).toBe(
-      'SQS accepts at most 10 messages per batch',
+    const report = await new SqsEventPublisher(client, 'events.fifo').publish(
+      messages,
     );
+
+    expect(report.publishedIds.size).toBe(maximumSqsBatchSize);
+    expect(report.failureReasons).toEqual(['Error: sqs is overloaded']);
   });
 });

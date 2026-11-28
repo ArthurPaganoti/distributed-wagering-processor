@@ -20,6 +20,7 @@ describe('WorkerConfiguration', () => {
       if (result.success) {
         expect(result.data.http).toEqual({ port: 3001 });
         expect(result.data.publisher).toEqual({
+          batchSize: 100,
           leaseSeconds: 30,
           pollIntervalMilliseconds: 500,
         });
@@ -35,6 +36,7 @@ describe('WorkerConfiguration', () => {
 
     it('reads every setting', () => {
       const result = WorkerConfiguration.parse({
+        OUTBOX_BATCH_SIZE: '40',
         OUTBOX_LEASE_SECONDS: '2',
         OUTBOX_POLL_INTERVAL_MILLISECONDS: '50',
         PENDING_REFERENCE_MAXIMUM_ATTEMPTS: '4',
@@ -48,6 +50,7 @@ describe('WorkerConfiguration', () => {
       expect(result.success && result.data.http).toEqual({ port: 4001 });
 
       expect(result.success && result.data.publisher).toEqual({
+        batchSize: 40,
         leaseSeconds: 2,
         pollIntervalMilliseconds: 50,
       });
@@ -73,6 +76,8 @@ describe('WorkerConfiguration', () => {
       ['WORKER_PORT', '0'],
       ['WORKER_PORT', '65536'],
       ['WORKER_PORT', 'not-a-number'],
+      ['OUTBOX_BATCH_SIZE', '0'],
+      ['OUTBOX_BATCH_SIZE', '1001'],
       ['OUTBOX_LEASE_SECONDS', '0'],
       ['OUTBOX_LEASE_SECONDS', '3601'],
       ['OUTBOX_LEASE_SECONDS', 'not-a-number'],

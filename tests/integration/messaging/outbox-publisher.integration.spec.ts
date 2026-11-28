@@ -96,12 +96,13 @@ async function enqueue(
 function publisher(
   leaseMilliseconds = 30_000,
   queueName = eventsQueue.queueName,
+  batchSize = 10,
 ) {
   return new PublishOutboxMessagesUseCase(
     store,
     new SqsEventPublisher(client, queueName),
     new SystemClock(),
-    { batchSize: 10, leaseMilliseconds },
+    { batchSize, leaseMilliseconds },
     new RecordingTelemetry(),
   );
 }
@@ -379,6 +380,31 @@ describe('Outbox publisher against PostgreSQL and MiniStack', () => {
 
       expect(nextAttempt).toBeGreaterThanOrEqual(startedAt + 1_000);
       expect(nextAttempt).toBeLessThan(startedAt + 30_000);
+    });
+
+    it('publishes a round larger than one sqs batch in a single pass, each event once', async () => {
+      const messages = await enqueue(35);
+
+      const result = await publisher(
+        30_000,
+        eventsQueue.queueName,
+        100,
+      ).execute();
+      const received = await eventsQueue.drain();
+      const receivedIds = received.map(
+        (entry) => entry.Attributes?.MessageDeduplicationId,
+      );
+      const [counts] = await application.inspector.query(
+        'SELECT count(*) FILTER (WHERE published_at IS NOT NULL)::int AS published FROM outbox_messages WHERE id = ANY($1::uuid[])',
+        [messages.map((message) => message.id)],
+      );
+
+      expect(result).toMatchObject({ claimed: 35, published: 35, failed: 0 });
+      expect(new Set(receivedIds)).toEqual(
+        new Set(messages.map((message) => message.id)),
+      );
+      expect(receivedIds).toHaveLength(35);
+      expect(counts?.['published']).toBe(35);
     });
 
     it('publishes nothing when nothing is due', async () => {
