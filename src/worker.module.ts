@@ -3,6 +3,7 @@ import { MikroORM } from '@mikro-orm/postgresql';
 import { Logger, Module } from '@nestjs/common';
 import { AwsConfiguration } from '../infrastructure/configuration/aws/aws-configuration.js';
 import { ConfigurationModule } from '../infrastructure/configuration/configuration.module.js';
+import { WorkerConfiguration } from '../infrastructure/configuration/worker/worker-configuration.js';
 import { DatabaseModule } from '../infrastructure/database/database.module.js';
 import { MikroOrmOutboxStore } from '../infrastructure/database/repositories/mikro-orm-outbox-store.js';
 import { MessagingModule } from '../infrastructure/messaging/messaging.module.js';
@@ -49,12 +50,19 @@ const millisecondsPerSecond = 1_000;
     },
     {
       provide: PublishOutboxMessagesUseCase,
-      inject: [MikroORM, SQSClient, ClockPort, AwsConfiguration],
+      inject: [
+        MikroORM,
+        SQSClient,
+        ClockPort,
+        AwsConfiguration,
+        WorkerConfiguration,
+      ],
       useFactory: (
         objectRelationalMapper: MikroORM,
         queueClient: SQSClient,
         clock: ClockPort,
         awsConfiguration: AwsConfiguration,
+        workerConfiguration: WorkerConfiguration,
       ) =>
         new PublishOutboxMessagesUseCase(
           new MikroOrmOutboxStore(objectRelationalMapper),
@@ -66,22 +74,23 @@ const millisecondsPerSecond = 1_000;
           {
             batchSize: maximumSqsBatchSize,
             leaseMilliseconds:
-              awsConfiguration.publisher.leaseSeconds * millisecondsPerSecond,
+              workerConfiguration.publisher.leaseSeconds *
+              millisecondsPerSecond,
           },
         ),
     },
     {
       provide: OutboxPublisherLoop,
-      inject: [PublishOutboxMessagesUseCase, AwsConfiguration],
+      inject: [PublishOutboxMessagesUseCase, WorkerConfiguration],
       useFactory: (
         publishOutboxMessages: PublishOutboxMessagesUseCase,
-        awsConfiguration: AwsConfiguration,
+        workerConfiguration: WorkerConfiguration,
       ) =>
         new OutboxPublisherLoop(
           publishOutboxMessages,
           {
             idlePauseMilliseconds:
-              awsConfiguration.publisher.pollIntervalMilliseconds,
+              workerConfiguration.publisher.pollIntervalMilliseconds,
             failurePauseMilliseconds: pauseAfterFailureMilliseconds,
           },
           new Logger(OutboxPublisherLoop.name),

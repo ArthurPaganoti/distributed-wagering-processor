@@ -8,6 +8,7 @@ import {
 } from '../../../../infrastructure/configuration/configuration.module.js';
 import { DatabaseConfiguration } from '../../../../infrastructure/configuration/database/database-configuration.js';
 import { InvalidConfigurationError } from '../../../../infrastructure/configuration/errors/invalid-configuration.error.js';
+import { WorkerConfiguration } from '../../../../infrastructure/configuration/worker/worker-configuration.js';
 
 const validEnvironment: Readonly<Record<string, string>> = {
   NODE_ENV: 'test',
@@ -42,12 +43,16 @@ function captureConfigurationError(
 }
 
 describe('loadConfiguration', () => {
-  it('loads the application, database and aws configurations together', () => {
-    const configuration = loadConfiguration(validEnvironment);
+  it('loads the application, database, aws and worker configurations together', () => {
+    const configuration = loadConfiguration({
+      ...validEnvironment,
+      OUTBOX_LEASE_SECONDS: '7',
+    });
 
     expect(configuration.application.nodeEnvironment).toBe('test');
     expect(configuration.database.host).toBe('database-host');
     expect(configuration.aws.region).toBe('sa-east-1');
+    expect(configuration.worker.publisher.leaseSeconds).toBe(7);
   });
 
   it('reports the problems of every configuration at once', () => {
@@ -56,24 +61,27 @@ describe('loadConfiguration', () => {
       AUTH_MODE: undefined,
       POSTGRES_HOST: undefined,
       AWS_REGION: undefined,
+      OUTBOX_LEASE_SECONDS: '0',
     });
 
-    expect(error.problems).toHaveLength(3);
+    expect(error.problems).toHaveLength(4);
     expect(error.problems[0]).toStartWith('AUTH_MODE:');
     expect(error.problems[1]).toStartWith('POSTGRES_HOST:');
     expect(error.problems[2]).toStartWith('AWS_REGION:');
+    expect(error.problems[3]).toStartWith('OUTBOX_LEASE_SECONDS:');
   });
 
   it.each([
-    ['application', 'AUTH_MODE'],
-    ['database', 'POSTGRES_HOST'],
-    ['aws', 'AWS_REGION'],
+    ['application', 'AUTH_MODE', undefined],
+    ['database', 'POSTGRES_HOST', undefined],
+    ['aws', 'AWS_REGION', undefined],
+    ['worker', 'OUTBOX_POLL_INTERVAL_MILLISECONDS', '0'],
   ])(
     'rejects the environment when only the %s configuration is invalid',
-    (_configurationName, variableName) => {
+    (_configurationName, variableName, value) => {
       const error = captureConfigurationError({
         ...validEnvironment,
-        [variableName]: undefined,
+        [variableName]: value,
       });
 
       expect(error.problems).toHaveLength(1);
@@ -106,6 +114,9 @@ describe('ConfigurationModule', () => {
     expect(testingModule.get(DatabaseConfiguration).port).toBe(6543);
     expect(testingModule.get(AwsConfiguration).queues.wageringEvents).toBe(
       'module-events.fifo',
+    );
+    expect(testingModule.get(WorkerConfiguration).publisher.leaseSeconds).toBe(
+      30,
     );
   });
 

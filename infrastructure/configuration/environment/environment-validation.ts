@@ -11,6 +11,14 @@ export const requiredText = z.string().trim().min(1);
 
 export const networkPort = z.coerce.number().int().min(1).max(65535);
 
+export function boundedWholeNumber(
+  minimum: number,
+  maximum: number,
+  fallback: number,
+) {
+  return z.coerce.number().int().min(minimum).max(maximum).default(fallback);
+}
+
 export function parseEnvironment<Output>(
   schema: z.ZodType<Output>,
   environment: Environment,
