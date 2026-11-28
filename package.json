@@ -18,6 +18,7 @@
     "test:integration": "bun test ./tests/integration",
     "test:end-to-end": "bun test ./tests/end-to-end",
     "test:scenarios": "bun tests/scenarios/api-scenarios.ts",
+    "test:load": "bun tests/load/load-test.ts",
     "openapi:export": "bun --env-file=.env src/export-openapi.ts",
     "migration:create": "bun --bun --env-file=.env mikro-orm migration:create --blank",
     "migration:up": "bun --bun --env-file=.env mikro-orm migration:up",
