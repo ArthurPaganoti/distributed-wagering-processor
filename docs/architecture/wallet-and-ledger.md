@@ -129,10 +129,10 @@ decide como gerar ids e datas é a camada de aplicação.
 Cada lançamento gera um `WalletBalanceChanged`, com o saldo antes e depois e a versão da wallet. Ele
 está explicado em [eventos de integração](integration-events.md).
 
-## O que vem depois
+## No banco
 
-As tabelas `wallets` e `wallet_ledger_entries` já existem, com todas as garantias no banco. Elas
-estão explicadas em [schema do banco](database-schema.md).
+As tabelas `wallets` e `wallet_ledger_entries` guardam a wallet e o ledger, com todas as garantias
+no banco. Elas estão explicadas em [schema do banco](database-schema.md).
 
 A regra de uma wallet por jogador e moeda fica no banco, e não na `Wallet`, porque uma wallet
 sozinha não sabe se já existe outra. Só o banco enxerga todas, inclusive entre várias instâncias.

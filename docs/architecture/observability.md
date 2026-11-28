@@ -109,8 +109,7 @@ conflito em `wagering_lock_conflicts_total`, com `database_lock` ou `concurrent_
 
 Com a ordem dos locks que adotei, esses conflitos não deveriam acontecer. A métrica existe para
 mostrar se algum dia acontecerem, e a contagem de cada tipo é provada nos testes de unidade da
-submissão, com o erro forçado. Uma métrica do tempo de espera
-pelo lock da wallet seria o próximo passo para ver wallets disputadas.
+submissão, com o erro forçado.
 
 ## Onde as métricas são contadas
 

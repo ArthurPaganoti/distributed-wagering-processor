@@ -123,8 +123,8 @@ O header não entra no hash do payload. O replay e o conflito estão explicados 
 
 Toda requisição tem um correlation id. Ele vem do header `x-correlation-id`; se o header não vier,
 estiver vazio ou tiver mais de 128 caracteres, a API gera um novo. O valor volta no mesmo header da
-resposta, inclusive nos erros, e vai para os eventos da outbox. Os logs do passo de observabilidade
-vão usar o mesmo valor.
+resposta, inclusive nos erros, e vai para os eventos da outbox e para todo log da requisição (veja
+[observabilidade](observability.md)).
 
 Quem faz isso é o `CorrelationIdMiddleware` (`shared/adapters/inbound/http/correlation/`), que roda antes
 de qualquer rota.

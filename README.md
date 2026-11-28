@@ -115,7 +115,7 @@ flowchart LR
 | Zod | 4 | Validação da configuração, dos pedidos e das mensagens, e o schema do Swagger |
 | Swagger (`@nestjs/swagger`) | 12 | Documentação interativa das rotas |
 | prom-client | 15.1 | Métricas no formato do Prometheus |
-| Docker Compose | - | Postgres e MiniStack locais |
+| Docker Compose | - | Postgres e MiniStack locais e, no perfil `application`, a API e o worker |
 | oxlint e Prettier | - | Lint e formatação |
 
 ## Arquitetura
@@ -270,6 +270,13 @@ bun run dev
 bun run dev:worker
 ```
 
+Para subir também a API e o worker no Docker, com as migrations aplicadas antes, use o perfil
+`application` no lugar dos passos 3 a 5:
+
+```bash
+docker compose --profile application up -d --build --wait
+```
+
 ### 6. Acesse
 
 | Recurso | URL |
@@ -279,17 +286,31 @@ bun run dev:worker
 | Métricas da API | `http://localhost:3000/metrics` |
 | Métricas e health do worker | `http://localhost:3001/metrics` e `http://localhost:3001/health/ready` |
 
-### 7. Rode os testes
+### 7. Comandos
 
-| Comando | O que roda |
+| Comando | O que faz |
 |---|---|
+| `bun run dev` | Sobe a API e reinicia a cada alteração |
+| `bun run start` | Sobe a API |
+| `bun run dev:worker` | Sobe o worker e reinicia a cada alteração |
+| `bun run start:worker` | Sobe o worker |
+| `bun run build` | Compila o projeto |
+| `bun run typecheck` | Confere os tipos do TypeScript |
+| `bun run lint` | Roda o lint |
+| `bun run format` | Formata o código |
 | `bun run test` | Testes de unidade |
 | `bun run test:integration` | Testes de integração, com o PostgreSQL e o MiniStack de verdade |
 | `bun run test:end-to-end` | A API e o worker inteiros, como processos |
 | `bun run test:scenarios` | Três APIs e três workers contra todos os casos de sucesso e de erro, concorrência e quedas |
 | `bun run test:load` | Teste de carga, com relatório de vazão, latência e correção |
+| `bun run openapi:export` | Gera de novo a especificação OpenAPI |
+| `bun run migration:create --name=nome` | Cria uma migration |
+| `bun run migration:up` | Aplica as migrations pendentes |
+| `bun run migration:down` | Desfaz a última migration |
 
-Os outros comandos e os problemas mais comuns estão em [setup](docs/guides/setup.md).
+Os testes de integração, end-to-end, de cenários e de carga precisam do
+`docker compose up -d --wait` rodando antes. Os problemas mais comuns estão em
+[setup](docs/guides/setup.md).
 
 ## API
 

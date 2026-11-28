@@ -105,7 +105,7 @@ reconcilia não lê nem movimenta wallets por essa permissão.
 ## Limitações
 
 - **Uma wallet por chamada.** O desafio pede a rota por wallet. Reconciliar todas exige chamar a
-  rota para cada uma. Um job que percorresse as wallets aos poucos seria o próximo passo.
+  rota para cada uma.
 - **A métrica é por instância.** Se as instâncias reiniciarem, os contadores voltam a zero, como em
   qualquer contador do Prometheus; quem coleta guarda o histórico.
 

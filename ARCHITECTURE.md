@@ -3,6 +3,29 @@
 Resumo das decisões técnicas do **Distributed Wagering Processor**. Cada tópico diz o que foi
 decidido e por quê, e aponta para o documento com a explicação completa em `docs/`.
 
+## Em resumo
+
+O problema central é mover dinheiro com várias instâncias recebendo pedidos repetidos, fora de ordem
+e ao mesmo tempo, sem nunca perder, duplicar ou deixar saldo negativo. Escolhi cada peça para que a
+correção dependa do banco, que é a única coisa que todas as instâncias enxergam igual, e não da
+memória de um processo ou da boa vontade de quem chama.
+
+| Problema | O que fiz | Por quê | O que descartei |
+|---|---|---|---|
+| Duas operações na mesma wallet ao mesmo tempo | Lock pessimista por wallet (`SELECT ... FOR UPDATE`) | Quem chega depois espera e é aplicado em ordem, sem erro para o provedor e sem deadlock | Lock otimista por versão, que faria o provedor reenviar a cada conflito; lock distribuído fora do banco, que é mais uma peça para falhar |
+| O mesmo pedido chegando de novo | Idempotency key única por provedor, com o hash do payload e o resultado guardados na mesma transação | O replay devolve exatamente a resposta original, e um payload diferente com a mesma chave vira conflito, e não uma segunda operação | Guardar a chave num cache, que pode perder a chave ou divergir do banco |
+| A mesma mensagem da fila de novo | Inbox por mensagem, gravada na mesma transação da operação | A entrega é pelo menos uma vez; a inbox torna o efeito exatamente uma vez | Confiar na deduplicação da fila, que tem janela de cinco minutos |
+| Saldo e histórico sempre de acordo | Uma transação SQL por operação: saldo, ledger, resultado e eventos no mesmo `COMMIT` | Não existe estado em que um foi gravado e o outro não | Gravar o ledger depois, ou por evento, que abre uma janela de divergência |
+| Prova de que o saldo está certo | Ledger imutável, versão da wallet que sobe de um em um, constraints e triggers no banco, e a rota de reconciliação | Um bug no código não consegue quebrar as garantias, e a reconciliação prova de fora que elas valem | Garantias só no código |
+| Avisar outros sistemas sem perder evento | Outbox na mesma transação e um publisher com `SKIP LOCKED` e lease | Um evento só existe se a operação existe, e nunca se perde se a fila falhar | Publicar direto na fila depois do `COMMIT`, que perde o evento se o processo cair no meio |
+| Operação que chega antes da referência | `PENDING_REFERENCE`, um worker que tenta de novo com backoff e acorda a pendente quando a referência termina, com limite de tentativas | O provedor recebe `202` e não precisa fazer nada, e uma referência que nunca chega vira uma recusa clara | Recusar na hora, que quebraria pedidos legítimos fora de ordem; esperar para sempre |
+| Dinheiro | `Money` em centavos inteiros (`bigint`), texto com duas casas na entrada e `numeric(20,2)` no banco | Nenhuma conta perde precisão, e o `number` nunca toca em dinheiro | Ponto flutuante; uma biblioteca decimal para o que só precisa de soma e subtração |
+
+Cada garantia é provada em quatro níveis: testes de unidade de cada regra e erro, testes de
+integração no Postgres e no MiniStack de verdade, o script de cenários com três APIs e três workers,
+quedas com `kill -9` e o banco parado no meio da carga, e o teste de carga, que termina conferindo
+todas as invariantes.
+
 ## Autenticação
 
 A autenticação não foi implementada, de propósito. O desafio diz que ela não vale pontos e não
@@ -25,7 +48,10 @@ Detalhes: [docs/architecture/authentication.md](docs/architecture/authentication
 ## Ambiente local
 
 O `docker-compose.yml` sobe o Postgres e o MiniStack, e um container rápido cria as três filas:
-`wager-transactions.fifo`, `wager-transactions-dlq.fifo` e `wagering-events.fifo`.
+`wager-transactions.fifo`, `wager-transactions-dlq.fifo` e `wagering-events.fifo`. Com o perfil
+`application`, ele também monta a imagem da aplicação, aplica as migrations uma vez e sobe a API e o
+worker, e só volta quando os dois respondem prontos. Deixei a aplicação num perfil para o
+`docker compose up` do dia a dia e dos testes não ocupar as portas do `bun run dev`.
 
 Usei o **MiniStack** em vez do LocalStack porque, desde março de 2026, o LocalStack só sobe com
 conta e token. O MiniStack é gratuito, não pede conta e fala a mesma API da AWS.
@@ -399,3 +425,18 @@ reservar 100 eventos por rodada, mandar os lotes de 10 em paralelo e gravar o re
 `UPDATE` só.
 
 Detalhes: [docs/architecture/load-test.md](docs/architecture/load-test.md)
+
+## Limitações
+
+- **A autenticação está desligada.** O ponto de extensão está pronto e o desenho está em
+  [autenticação](docs/architecture/authentication.md).
+- **Uma wallet muito disputada põe as operações em fila**, uma de cada vez. É o preço do lock
+  pessimista, medido no [teste de carga](docs/architecture/load-test.md).
+- **A ordem dos eventos entre publishers não é garantida.** Quem consome ordena pelo
+  `walletVersion`.
+- **A reconciliação é por wallet, sob demanda.**
+- **A outbox e a inbox crescem sem limite**, porque nenhuma linha antiga é apagada.
+- **Os números de carga são de uma máquina só, com o MiniStack**, e dizem mais sobre o emulador do
+  que sobre o SQS de verdade.
+- **A imagem Docker leva as dependências de desenvolvimento**, porque o CLI do MikroORM que aplica
+  as migrations é uma delas.

@@ -27,7 +27,7 @@ O `docker-compose.yml` fica na raiz, então basta rodar `docker compose up`. Arq
 ficam em `docker/`, separados por serviço. Eles não ficam em `infrastructure/` porque essa pasta
 guarda código da aplicação (veja [estrutura do código](code-structure.md)), e não arquivos de container.
 
-São três serviços:
+Sem perfil, sobem três serviços:
 
 - **postgres:** o banco.
 - **ministack:** o emulador de SQS.
@@ -45,6 +45,39 @@ Alguns cuidados:
 - Os serviços têm healthcheck, para que ninguém dependa de um serviço que ainda não está pronto.
 - Tudo roda em UTC. Em sistema financeiro, as datas ficam em UTC, e quem exibe converte para o
   fuso local.
+
+## A aplicação no Docker
+
+Com o perfil `application`, o compose também monta a imagem da aplicação e sobe mais três
+serviços:
+
+```bash
+docker compose --profile application up -d --build --wait
+```
+
+| Serviço | O que faz | Espera |
+|---|---|---|
+| `migrations` | Aplica as migrations e termina | O Postgres ficar pronto |
+| `api` | A API, na porta `3000` | As migrations terminarem e as filas serem criadas |
+| `worker` | O worker, na porta `3001` | O mesmo que a API |
+
+O `--wait` só volta quando a API e o worker respondem `200` no `/health/ready`, então quem roda o
+comando já recebe tudo pronto.
+
+A imagem fica em `docker/application/Dockerfile`. Ela parte do `oven/bun` com versão fixa, instala
+as dependências pelo `bun.lock` e roda o TypeScript direto com o Bun, como em desenvolvimento.
+O processo roda com o usuário `bun`, e não como root. A API, o worker e as migrations usam a mesma
+imagem, mudando só o comando.
+
+Dentro da rede do compose, o `.env` vale para tudo, menos o endereço do Postgres e do MiniStack,
+que o compose troca para `postgres` e `ministack`. O `docker compose stop` manda SIGTERM, e a API e
+o worker terminam o trabalho em andamento e saem com código zero.
+
+| Alternativa | Por que não usei |
+|---|---|
+| A API e o worker no compose sem perfil | O `docker compose up` dos testes e do dia a dia subiria a aplicação também, ocupando as portas `3000` e `3001` que o `bun run dev` usa |
+| Rodar as migrations ao subir a API | Com várias instâncias, todas tentariam migrar ao mesmo tempo. Um serviço só para isso roda uma vez, antes de qualquer instância |
+| Compilar para JavaScript e rodar com Node | O Bun roda o TypeScript direto, que é como o projeto já roda e é testado. Uma imagem diferente do que é testado seria outro risco |
 
 ## Filas
 
@@ -70,6 +103,7 @@ As imagens têm versão fixa, para que o ambiente seja sempre o mesmo.
 | PostgreSQL | `postgres:18.6-alpine` | `5432` |
 | MiniStack | `ministackorg/ministack:1.5.40` | `4566` |
 | AWS CLI | `amazon/aws-cli:2.42.1` | nenhuma |
+| Aplicação, no perfil `application` | `oven/bun:1.4.5-alpine` | `3000` e `3001` |
 
 As portas são as padrão. Se alguma estiver ocupada, dá para trocar com `POSTGRES_PORT` ou
 `MINISTACK_PORT`.
@@ -79,5 +113,8 @@ As portas são as padrão. Se alguma estiver ocupada, dá para trocar com `POSTG
 - **O MiniStack guarda as filas em memória.** Se ele reiniciar sozinho, as filas somem, e basta
   rodar `docker compose up -d` de novo. Não há perda de dados importantes, porque quem guarda a
   verdade é o Postgres.
+- **A imagem leva as dependências de desenvolvimento.** O CLI do MikroORM, que aplica as
+  migrations, é dependência de desenvolvimento. Uma imagem de produção separaria as migrations numa
+  imagem própria e deixaria a da aplicação só com o necessário.
 - **As senhas locais são fixas** (`test`/`test` e `wagering`/`wagering`). Servem só para
   desenvolvimento.

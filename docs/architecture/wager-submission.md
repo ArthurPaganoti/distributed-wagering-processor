@@ -236,9 +236,9 @@ Todos terminam conferindo que o saldo da wallet é igual ao saldo reconstruído 
 - A conferência do provedor autenticado só passa a valer quando a autenticação for ligada. Ela é
   testada com o adapter de identidade trocado, em `tests/end-to-end/`.
 
-## O que vem depois
+## O que depende da submissão
 
-A reconciliação, que confere se o saldo de cada wallet bate com o ledger. O worker de pendentes já
-reaproveita o `WagerTransactionProcessor` (veja [referências pendentes](pending-references.md)), e
-os eventos que a submissão grava já são publicados pelo
-[publisher da outbox](outbox-publisher.md).
+O worker de pendentes reaproveita o `WagerTransactionProcessor` (veja
+[referências pendentes](pending-references.md)), os eventos que a submissão grava são publicados
+pelo [publisher da outbox](outbox-publisher.md), e a [reconciliação](reconciliation.md) confere que
+o saldo de cada wallet continua batendo com o ledger.

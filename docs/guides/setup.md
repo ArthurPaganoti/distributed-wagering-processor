@@ -52,6 +52,22 @@ bun run dev:worker
 O worker ouve em `http://localhost:3001` só para `/metrics` e os health checks. A API e o worker
 podem ter quantas instâncias forem precisas; cada worker precisa de um `WORKER_PORT` próprio.
 
+## Tudo no Docker
+
+Para subir a API e o worker também no Docker, sem o Bun na máquina, crie o `.env` e rode:
+
+```bash
+cp .env.example .env
+docker compose --profile application up -d --build --wait
+```
+
+O comando aplica as migrations, cria as filas e só volta quando a API e o worker estão prontos, nas
+mesmas portas `3000` e `3001`. Para parar a aplicação e manter o banco:
+
+```bash
+docker compose --profile application stop api worker
+```
+
 ## Comandos
 
 | Comando | O que faz |

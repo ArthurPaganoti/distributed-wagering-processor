@@ -201,9 +201,9 @@ Uma transação processada, rejeitada ou esperando a referência gera os eventos
 `WagerTransactionProcessed`, `WagerTransactionRejected` e `WagerTransactionPendingReference`. Eles
 estão explicados em [eventos de integração](integration-events.md).
 
-## O que vem depois
+## No banco e nos casos de uso
 
-A tabela `wager_transactions` já existe, com os `UNIQUE` de idempotência e de reversão única, os
+A tabela `wager_transactions` guarda as transações, com os `UNIQUE` de idempotência e de reversão única, os
 `CHECK` dos tipos, estados e códigos e a trigger que impede mudar uma transação terminal. Ela está
 explicada em [schema do banco](database-schema.md).
 
