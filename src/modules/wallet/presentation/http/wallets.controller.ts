@@ -1,4 +1,12 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiNotFoundResponse,
@@ -14,6 +22,7 @@ import { ProtectedRouteDocumentation } from '../../../../core/presentation/http/
 import { parseRequest } from '../../../../core/presentation/http/validation/parse-request.js';
 import { GetWalletUseCase } from '../../application/use-cases/get-wallet.use-case.js';
 import { ListWalletLedgerUseCase } from '../../application/use-cases/list-wallet-ledger.use-case.js';
+import { ReconcileWalletUseCase } from '../../application/use-cases/reconcile-wallet.use-case.js';
 import { decodeLedgerCursor, encodeLedgerCursor } from './ledger-cursor.js';
 import {
   defaultLedgerPageSize,
@@ -24,7 +33,9 @@ import {
 import {
   LedgerPageResponse,
   toLedgerEntryResponse,
+  toWalletReconciliationResponse,
   toWalletResponse,
+  WalletReconciliationResponse,
   WalletResponse,
 } from './wallet.responses.js';
 
@@ -35,6 +46,7 @@ export class WalletsController {
   constructor(
     private readonly getWallet: GetWalletUseCase,
     private readonly listWalletLedger: ListWalletLedgerUseCase,
+    private readonly reconcileWallet: ReconcileWalletUseCase,
   ) {}
 
   @Get(':walletId')
@@ -125,5 +137,41 @@ export class WalletsController {
         : encodeLedgerCursor(page.nextAfterWalletVersion);
 
     return { items, nextCursor };
+  }
+
+  @Post(':walletId/reconciliation')
+  @HttpCode(HttpStatus.OK)
+  @RequiredScopes('reconciliation:run')
+  @ApiOperation({
+    summary: 'Confere o saldo de uma wallet com o ledger',
+    description:
+      'Compara o saldo gravado com o saldo reconstruído pelo ledger, numa única leitura do banco, sem travar a wallet. Uma divergência não é corrigida: ela volta com consistent false, vai para o log e soma na métrica wallet_reconciliation_divergences_total.',
+  })
+  @ApiParam({ name: 'walletId', description: 'Id da wallet, em UUID' })
+  @ApiOkResponse({
+    description:
+      'O resultado da conferência, consistente ou não. Uma divergência também responde 200, com consistent false',
+    type: WalletReconciliationResponse,
+  })
+  @ApiBadRequestResponse({
+    description: 'O id não é um UUID (INVALID_REQUEST)',
+    type: ErrorResponse,
+  })
+  @ApiNotFoundResponse({
+    description: 'A wallet não existe (WALLET_NOT_FOUND)',
+    type: ErrorResponse,
+  })
+  async reconcile(
+    @Param() parameters: unknown,
+  ): Promise<WalletReconciliationResponse> {
+    const { walletId } = parseRequest(
+      walletParametersSchema,
+      parameters,
+      'path',
+    );
+
+    const reconciliation = await this.reconcileWallet.execute(walletId);
+
+    return toWalletReconciliationResponse(reconciliation);
   }
 }

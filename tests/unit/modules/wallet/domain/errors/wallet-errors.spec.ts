@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { Money } from '../../../../../../src/core/domain/money/money.js';
 import { DomainError } from '../../../../../../src/core/errors/domain.error.js';
 import { InsufficientFundsError } from '../../../../../../src/modules/wallet/domain/errors/insufficient-funds.error.js';
+import { InvalidCheckedEntriesError } from '../../../../../../src/modules/wallet/domain/errors/invalid-checked-entries.error.js';
 import { InvalidLedgerEntryError } from '../../../../../../src/modules/wallet/domain/errors/invalid-ledger-entry.error.js';
 import { NegativeInitialBalanceError } from '../../../../../../src/modules/wallet/domain/errors/negative-initial-balance.error.js';
 import { NonPositiveAmountError } from '../../../../../../src/modules/wallet/domain/errors/non-positive-amount.error.js';
@@ -114,5 +115,18 @@ describe('InvalidLedgerEntryError', () => {
 
     expect(error).toBeInstanceOf(DomainError);
     expect(error.name).toBe('InvalidLedgerEntryError');
+  });
+});
+
+describe('InvalidCheckedEntriesError', () => {
+  it('carries a stable code and the count it received', () => {
+    const error = new InvalidCheckedEntriesError(-1);
+
+    expect(error).toBeInstanceOf(DomainError);
+    expect(error.code).toBe('INVALID_CHECKED_ENTRIES');
+    expect(error.receivedCount).toBe(-1);
+    expect(error.message).toBe(
+      'A reconciliation needs a whole number of checked entries, zero or more, but received -1',
+    );
   });
 });

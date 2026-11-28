@@ -3,6 +3,7 @@ import { Money } from '../../../../../../src/core/domain/money/money.js';
 import { InvalidRequestError } from '../../../../../../src/core/presentation/http/validation/invalid-request.error.js';
 import { LedgerDirection } from '../../../../../../src/modules/wallet/domain/ledger-direction.js';
 import { WalletLedgerEntry } from '../../../../../../src/modules/wallet/domain/wallet-ledger-entry.js';
+import { WalletReconciliation } from '../../../../../../src/modules/wallet/domain/wallet-reconciliation.js';
 import { Wallet } from '../../../../../../src/modules/wallet/domain/wallet.js';
 import {
   decodeLedgerCursor,
@@ -15,6 +16,7 @@ import {
 } from '../../../../../../src/modules/wallet/presentation/http/wallet.requests.js';
 import {
   toLedgerEntryResponse,
+  toWalletReconciliationResponse,
   toWalletResponse,
 } from '../../../../../../src/modules/wallet/presentation/http/wallet.responses.js';
 
@@ -165,6 +167,40 @@ describe('wallet responses', () => {
       balanceAfter: { amount: '975.00', currency: 'BRL' },
       walletVersion: 2,
       createdAt: '2026-11-28T10:00:00.000Z',
+    });
+  });
+});
+
+describe('wallet reconciliation response', () => {
+  it('describes the reconciliation exactly as the challenge shows it', () => {
+    const reconciliation = WalletReconciliation.of({
+      walletId: '0192f291-27dd-7d3f-8071-5f8685deef37',
+      storedBalance: brl('975.00'),
+      calculatedBalance: brl('975.00'),
+      checkedEntries: 42,
+    });
+
+    expect(toWalletReconciliationResponse(reconciliation)).toEqual({
+      walletId: '0192f291-27dd-7d3f-8071-5f8685deef37',
+      storedBalance: { amount: '975.00', currency: 'BRL' },
+      calculatedBalance: { amount: '975.00', currency: 'BRL' },
+      difference: { amount: '0.00', currency: 'BRL' },
+      consistent: true,
+      checkedEntries: 42,
+    });
+  });
+
+  it('signals a divergence with the signed difference', () => {
+    const reconciliation = WalletReconciliation.of({
+      walletId: 'wallet-1',
+      storedBalance: brl('90.00'),
+      calculatedBalance: brl('100.00'),
+      checkedEntries: 2,
+    });
+
+    expect(toWalletReconciliationResponse(reconciliation)).toMatchObject({
+      difference: { amount: '-10.00', currency: 'BRL' },
+      consistent: false,
     });
   });
 });

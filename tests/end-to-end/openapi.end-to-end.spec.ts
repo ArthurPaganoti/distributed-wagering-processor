@@ -75,12 +75,14 @@ describe('OpenAPI documentation', () => {
     expect(Object.keys(response.body.paths).sort()).toEqual([
       '/health/live',
       '/health/ready',
+      '/metrics',
       '/providers/{providerId}/wagering/transactions/{externalTransactionId}',
       '/wagering/transactions',
       '/wagering/transactions/{transactionId}',
       '/wallets',
       '/wallets/{walletId}',
       '/wallets/{walletId}/ledger',
+      '/wallets/{walletId}/reconciliation',
     ]);
   });
 

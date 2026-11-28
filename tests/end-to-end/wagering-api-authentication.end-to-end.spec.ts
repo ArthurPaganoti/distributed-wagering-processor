@@ -69,6 +69,7 @@ describe('Wagering api with authentication turned on', () => {
   let providerB: INestApplication;
   let unauthenticated: INestApplication;
   let walletReader: INestApplication;
+  let reconciler: INestApplication;
   let walletId: string;
   const playerId = `player-${crypto.randomUUID()}`;
   let providerATransaction: { id: string; externalId: string };
@@ -82,6 +83,9 @@ describe('Wagering api with authentication turned on', () => {
     unauthenticated = await startApplication(undefined);
     walletReader = await startApplication(
       providerIdentity(undefined, ['wallets:read']),
+    );
+    reconciler = await startApplication(
+      providerIdentity(undefined, ['reconciliation:run']),
     );
 
     const opened = await request(providerA.getHttpServer())
@@ -113,8 +117,8 @@ describe('Wagering api with authentication turned on', () => {
 
   afterAll(async () => {
     await Promise.all(
-      [providerA, providerB, unauthenticated, walletReader].map((application) =>
-        application.close(),
+      [providerA, providerB, unauthenticated, walletReader, reconciler].map(
+        (application) => application.close(),
       ),
     );
   });
@@ -177,6 +181,7 @@ describe('Wagering api with authentication turned on', () => {
       ['post', '/wallets'],
       ['get', `/wallets/${walletId}`],
       ['get', `/wallets/${walletId}/ledger`],
+      ['post', `/wallets/${walletId}/reconciliation`],
       ['post', '/wagering/transactions'],
       ['get', `/wagering/transactions/${providerATransaction.id}`],
       [
@@ -197,9 +202,12 @@ describe('Wagering api with authentication turned on', () => {
       }
     });
 
-    it('keeps the health checks open', async () => {
+    it('keeps the health checks and the metrics open', async () => {
       await request(unauthenticated.getHttpServer())
         .get('/health/live')
+        .expect(200);
+      await request(unauthenticated.getHttpServer())
+        .get('/metrics')
         .expect(200);
     });
   });
@@ -218,11 +226,36 @@ describe('Wagering api with authentication turned on', () => {
       const server = () => request(walletReader.getHttpServer());
       const answers = [
         await server().post('/wallets').send({}),
+        await server().post(`/wallets/${walletId}/reconciliation`),
         await server().post('/wagering/transactions').send({}),
         await server().get(`/wagering/transactions/${providerATransaction.id}`),
         await server().get(
           `/providers/provider-a/wagering/transactions/${providerATransaction.externalId}`,
         ),
+      ];
+
+      for (const answer of answers) {
+        expect(answer.status).toBe(403);
+        expect(answer.body.code).toBe('AUTH_FORBIDDEN');
+      }
+    });
+  });
+
+  describe('with only the scope to run reconciliations', () => {
+    it('reconciles a wallet', async () => {
+      const answer = await request(reconciler.getHttpServer())
+        .post(`/wallets/${walletId}/reconciliation`)
+        .expect(200);
+
+      expect(answer.body.consistent).toBe(true);
+    });
+
+    it('refuses to read or move the wallet with 403', async () => {
+      const server = () => request(reconciler.getHttpServer());
+      const answers = [
+        await server().get(`/wallets/${walletId}`),
+        await server().post('/wallets').send({}),
+        await server().post('/wagering/transactions').send({}),
       ];
 
       for (const answer of answers) {

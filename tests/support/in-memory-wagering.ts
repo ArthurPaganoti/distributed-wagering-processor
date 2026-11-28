@@ -6,6 +6,7 @@ import {
   InboxMessage,
   type InboxMessageState,
 } from '../../src/core/domain/inbox/inbox-message.js';
+import { Money } from '../../src/core/domain/money/money.js';
 import type { OutboxMessage } from '../../src/core/domain/outbox/outbox-message.js';
 import { ExternalTransactionConflictError } from '../../src/modules/wagering/application/errors/external-transaction-conflict.error.js';
 import { WagerTransactionReaderPort } from '../../src/modules/wagering/application/ports/wager-transaction-reader.port.js';
@@ -22,8 +23,12 @@ import {
 } from '../../src/modules/wagering/domain/wager-transaction.js';
 import { ConcurrentWalletUpdateError } from '../../src/modules/wallet/application/errors/concurrent-wallet-update.error.js';
 import { WalletAlreadyExistsError } from '../../src/modules/wallet/application/errors/wallet-already-exists.error.js';
-import { WalletReaderPort } from '../../src/modules/wallet/application/ports/wallet-reader.port.js';
+import {
+  WalletReaderPort,
+  type WalletReconciliationTotals,
+} from '../../src/modules/wallet/application/ports/wallet-reader.port.js';
 import { WalletRepositoryPort } from '../../src/modules/wallet/application/ports/wallet-repository.port.js';
+import { LedgerDirection } from '../../src/modules/wallet/domain/ledger-direction.js';
 import type { WalletLedgerEntry } from '../../src/modules/wallet/domain/wallet-ledger-entry.js';
 import {
   Wallet,
@@ -461,6 +466,33 @@ export class InMemoryWalletReader extends WalletReaderPort {
         .toSorted((left, right) => left.walletVersion - right.walletVersion)
         .slice(0, limit),
     );
+  }
+
+  reconciliationTotalsOf(
+    walletId: string,
+  ): Promise<WalletReconciliationTotals | undefined> {
+    const wallet = this.store.wallet(walletId);
+
+    if (wallet === undefined) {
+      return Promise.resolve(undefined);
+    }
+
+    const entries = this.store.ledgerEntries.filter(
+      (entry) => entry.walletId === walletId,
+    );
+    const calculatedBalance = entries.reduce(
+      (balance, entry) =>
+        entry.direction === LedgerDirection.Credit
+          ? balance.add(entry.money)
+          : balance.subtract(entry.money),
+      Money.zero(wallet.currency),
+    );
+
+    return Promise.resolve({
+      storedBalance: wallet.balance,
+      calculatedBalance,
+      checkedEntries: entries.length,
+    });
   }
 }
 

@@ -49,6 +49,7 @@ const scenarioOutboxPollIntervalMilliseconds = 100;
 const longLeaseSeconds = 60;
 const scenarioPendingReferenceMaximumAttempts = 5;
 const largestBalance = '999999999999999999.99';
+const reconciliationBatchSize = 50;
 let nextInstance = 0;
 
 function check(condition: boolean, description: string): void {
@@ -1302,6 +1303,163 @@ async function submissionScenarios(): Promise<void> {
   );
 }
 
+async function reconcile(walletId: string, port?: number): Promise<ApiAnswer> {
+  return call('POST', `/wallets/${walletId}/reconciliation`, {}, port);
+}
+
+async function divergencesCountedBy(port: number): Promise<number> {
+  const response = await fetch(`http://localhost:${String(port)}/metrics`);
+  const line = (await response.text())
+    .split('\n')
+    .find((metric) =>
+      metric.startsWith('wallet_reconciliation_divergences_total '),
+    );
+
+  return Number(line?.split(' ')[1]);
+}
+
+async function storeBalanceBehindTheLedger(
+  walletId: string,
+  balance: string,
+): Promise<void> {
+  await database.begin(async (transaction) => {
+    await transaction.unsafe('SET LOCAL session_replication_role = replica');
+    await transaction.unsafe(
+      'UPDATE wallets SET balance = $1::numeric WHERE id = $2::uuid',
+      [balance, walletId],
+    );
+  });
+}
+
+async function reconciliationScenarios(): Promise<void> {
+  await scenario(
+    'reconciliação: cada instância responde o formato do desafio, com o saldo reconstruído pelo ledger',
+    async () => {
+      const wallet = await openWallet('975.00');
+
+      await submit(wallet, { kind: 'BET', amount: '25.00' });
+      await submit(wallet, { kind: 'BET', amount: '50.00' });
+
+      for (const port of instancePorts) {
+        const answer = await reconcile(wallet.id, port);
+
+        equal(answer.status, 200, `status na porta ${String(port)}`);
+        equal(
+          answer.body,
+          {
+            walletId: wallet.id,
+            storedBalance: money('900.00'),
+            calculatedBalance: money('900.00'),
+            difference: money('0.00'),
+            consistent: true,
+            checkedEntries: 3,
+          },
+          `resposta na porta ${String(port)}`,
+        );
+      }
+    },
+  );
+
+  await scenario(
+    'reconciliação: rodando sem parar durante 100 apostas concorrentes em três APIs, nunca acusa divergência falsa',
+    async () => {
+      const wallet = await openWallet('1000.00');
+      let betsFinished = false;
+      const bets = Promise.all(
+        Array.from({ length: 100 }, (_value, index) =>
+          submit(
+            wallet,
+            { kind: 'BET', amount: '1.00' },
+            instancePorts[index % instancePorts.length],
+          ),
+        ),
+      ).finally(() => {
+        betsFinished = true;
+      });
+      const answers: ApiAnswer[] = [];
+
+      while (!betsFinished) {
+        answers.push(await reconcile(wallet.id));
+      }
+
+      await bets;
+
+      const entryCounts = new Set(
+        answers.map((answer) => answer.body['checkedEntries']),
+      );
+      const falseDivergences = answers.filter(
+        (answer) => answer.body['consistent'] !== true,
+      );
+
+      check(
+        entryCounts.size > 2,
+        `reconciliou no meio das apostas: ${String(entryCounts.size)} estados vistos em ${String(answers.length)} reconciliações`,
+      );
+      console.log(
+        `         ${String(answers.length)} reconciliações durante as apostas, ${String(entryCounts.size)} estados diferentes do ledger`,
+      );
+      equal(falseDivergences.length, 0, 'nenhuma divergência falsa');
+
+      const final = await reconcile(wallet.id);
+
+      equal(final.body['storedBalance'], money('900.00'), 'saldo final');
+      equal(final.body['checkedEntries'], 101, 'abertura e 100 débitos');
+      equal(final.body['consistent'], true, 'consistente no fim');
+    },
+  );
+
+  await scenario(
+    'reconciliação: divergência forçada no banco aparece na resposta e na métrica da instância que respondeu, e nada é corrigido',
+    async () => {
+      const wallet = await openWallet('100.00');
+      const [port = instancePorts[0]] = instancePorts.slice(1);
+      const before = await divergencesCountedBy(port);
+
+      await storeBalanceBehindTheLedger(wallet.id, '70.00');
+
+      try {
+        const answer = await reconcile(wallet.id, port);
+
+        equal(answer.status, 200, 'status');
+        equal(answer.body['consistent'], false, 'sinalizada na resposta');
+        equal(answer.body['difference'], money('-30.00'), 'diferença');
+        equal(
+          answer.body['calculatedBalance'],
+          money('100.00'),
+          'o ledger continua dizendo 100',
+        );
+        equal(
+          (await divergencesCountedBy(port)) - before,
+          1,
+          'contabilizada na métrica',
+        );
+        equal(await balanceOf(wallet), '70.00', 'nada foi corrigido');
+      } finally {
+        await storeBalanceBehindTheLedger(wallet.id, '100.00');
+      }
+
+      equal(
+        (await reconcile(wallet.id, port)).body['consistent'],
+        true,
+        'consistente de novo depois de desfazer a corrupção',
+      );
+    },
+  );
+
+  await scenario(
+    'reconciliação: wallet inexistente responde 404 e id inválido responde 400',
+    async () => {
+      const missing = await reconcile(crypto.randomUUID());
+      const invalid = await reconcile('not-a-uuid');
+
+      equal(missing.status, 404, 'inexistente');
+      equal(missing.body['code'], 'WALLET_NOT_FOUND', 'código');
+      equal(invalid.status, 400, 'inválido');
+      equal(invalid.body['code'], 'INVALID_REQUEST', 'código');
+    },
+  );
+}
+
 async function queryScenarios(): Promise<void> {
   await scenario(
     'consultar transação pelo id interno e pelo id do provedor',
@@ -1737,6 +1895,24 @@ async function infrastructureFailureScenarios(): Promise<void> {
           );
         }
 
+        const reconciliationWithoutDatabase = await call(
+          'POST',
+          `/wallets/${wallet.id}/reconciliation`,
+          {},
+          brokenInstancePort,
+        );
+
+        equal(
+          reconciliationWithoutDatabase.status,
+          503,
+          'reconciliação sem banco',
+        );
+        equal(
+          reconciliationWithoutDatabase.body['code'],
+          'TEMPORARILY_UNAVAILABLE',
+          'código da reconciliação sem banco',
+        );
+
         const readyBody = ready.body['dependencies'] as Json[];
 
         equal(
@@ -1777,6 +1953,40 @@ async function infrastructureFailureScenarios(): Promise<void> {
 }
 
 async function databaseInvariantScenarios(): Promise<void> {
+  await scenario(
+    'invariante final: a reconciliação pela API confirma cada wallet do banco, nas três instâncias',
+    async () => {
+      const rows = (await database.unsafe(
+        'SELECT id::text FROM wallets ORDER BY created_at',
+      )) as { id: string }[];
+      const divergent: string[] = [];
+
+      for (
+        let start = 0;
+        start < rows.length;
+        start += reconciliationBatchSize
+      ) {
+        const batch = rows.slice(start, start + reconciliationBatchSize);
+        const answers = await Promise.all(
+          batch.map((row, index) =>
+            reconcile(row.id, instancePorts[index % instancePorts.length]),
+          ),
+        );
+
+        divergent.push(
+          ...answers
+            .filter((answer) => answer.body['consistent'] !== true)
+            .map((answer) => String(answer.body['walletId'])),
+        );
+      }
+
+      console.log(
+        `         ${String(rows.length)} wallets reconciliadas pela API`,
+      );
+      equal(divergent, [], 'wallets divergentes');
+    },
+  );
+
   await scenario(
     'invariante final: em toda wallet o saldo é igual ao saldo reconstruído pelo ledger',
     async () => {
@@ -5179,6 +5389,7 @@ async function main(): Promise<void> {
     await walletScenarios();
     await submissionScenarios();
     await queryScenarios();
+    await reconciliationScenarios();
     await edgeCaseScenarios();
     await idempotencyDetailScenarios();
     await referenceKindScenarios();

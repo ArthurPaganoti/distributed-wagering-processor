@@ -5,6 +5,7 @@ import {
 } from '../../../../core/presentation/http/money/money.response.js';
 import { LedgerDirection } from '../../domain/ledger-direction.js';
 import type { WalletLedgerEntry } from '../../domain/wallet-ledger-entry.js';
+import type { WalletReconciliation } from '../../domain/wallet-reconciliation.js';
 import type { Wallet } from '../../domain/wallet.js';
 
 export class WalletResponse {
@@ -113,5 +114,59 @@ export function toLedgerEntryResponse(
     balanceAfter: toMoneyResponse(entry.balanceAfter),
     walletVersion: entry.walletVersion,
     createdAt: entry.createdAt.toISOString(),
+  };
+}
+
+export class WalletReconciliationResponse {
+  @ApiProperty({
+    description: 'Id da wallet conferida',
+    example: '0192f291-27dd-7d3f-8071-5f8685deef37',
+  })
+  readonly walletId!: string;
+
+  @ApiProperty({
+    description: 'O saldo gravado na wallet',
+    type: MoneyResponse,
+  })
+  readonly storedBalance!: MoneyResponse;
+
+  @ApiProperty({
+    description:
+      'O saldo reconstruído pelo ledger: a soma dos créditos menos a soma dos débitos',
+    type: MoneyResponse,
+  })
+  readonly calculatedBalance!: MoneyResponse;
+
+  @ApiProperty({
+    description:
+      'O saldo gravado menos o calculado. Zero quando a wallet está consistente',
+    type: MoneyResponse,
+  })
+  readonly difference!: MoneyResponse;
+
+  @ApiProperty({
+    description:
+      'Se o saldo gravado é igual ao reconstruído pelo ledger. Uma divergência não é corrigida: ela vai para o log e para a métrica',
+    example: true,
+  })
+  readonly consistent!: boolean;
+
+  @ApiProperty({
+    description: 'Quantos lançamentos do ledger entraram na conta',
+    example: 42,
+  })
+  readonly checkedEntries!: number;
+}
+
+export function toWalletReconciliationResponse(
+  reconciliation: WalletReconciliation,
+): WalletReconciliationResponse {
+  return {
+    walletId: reconciliation.walletId,
+    storedBalance: toMoneyResponse(reconciliation.storedBalance),
+    calculatedBalance: toMoneyResponse(reconciliation.calculatedBalance),
+    difference: toMoneyResponse(reconciliation.difference),
+    consistent: reconciliation.isConsistent(),
+    checkedEntries: reconciliation.checkedEntries,
   };
 }

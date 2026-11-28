@@ -84,6 +84,29 @@
         ]
       }
     },
+    "/metrics": {
+      "get": {
+        "description": "As métricas da instância no formato texto do Prometheus, para ser coletado. Cada instância expõe as suas. Rota aberta, como os health checks, não exige credenciais.",
+        "operationId": "MetricsController_metrics",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "As métricas no formato texto do Prometheus",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Expõe as métricas da instância",
+        "tags": [
+          "health"
+        ]
+      }
+    },
     "/wallets": {
       "post": {
         "description": "Abre a wallet de um jogador numa moeda. Com saldo inicial maior que zero, grava junto, na mesma transação SQL, a transação interna OPENING e o lançamento CREDIT no ledger. Cada jogador tem no máximo uma wallet por moeda.",
@@ -357,6 +380,81 @@
           }
         ],
         "summary": "Lista o ledger de uma wallet",
+        "tags": [
+          "wallets"
+        ]
+      }
+    },
+    "/wallets/{walletId}/reconciliation": {
+      "post": {
+        "description": "Compara o saldo gravado com o saldo reconstruído pelo ledger, numa única leitura do banco, sem travar a wallet. Uma divergência não é corrigida: ela volta com consistent false, vai para o log e soma na métrica wallet_reconciliation_divergences_total.",
+        "operationId": "WalletsController_reconcile",
+        "parameters": [
+          {
+            "name": "x-correlation-id",
+            "in": "header",
+            "description": "Liga os logs e os eventos deste pedido. Quando não vem, a API gera um e devolve no mesmo header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "walletId",
+            "required": true,
+            "in": "path",
+            "description": "Id da wallet, em UUID",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "O resultado da conferência, consistente ou não. Uma divergência também responde 200, com consistent false",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletReconciliationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "O id não é um UUID (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A wallet não existe (WALLET_NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Falha passageira de infraestrutura (TEMPORARILY_UNAVAILABLE). Pode reenviar o mesmo pedido depois do tempo do header Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confere o saldo de uma wallet com o ledger",
         "tags": [
           "wallets"
         ]
@@ -1020,6 +1118,58 @@
         "required": [
           "items",
           "nextCursor"
+        ]
+      },
+      "WalletReconciliationResponse": {
+        "type": "object",
+        "properties": {
+          "walletId": {
+            "type": "string",
+            "description": "Id da wallet conferida",
+            "example": "0192f291-27dd-7d3f-8071-5f8685deef37"
+          },
+          "storedBalance": {
+            "description": "O saldo gravado na wallet",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "calculatedBalance": {
+            "description": "O saldo reconstruído pelo ledger: a soma dos créditos menos a soma dos débitos",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "difference": {
+            "description": "O saldo gravado menos o calculado. Zero quando a wallet está consistente",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "consistent": {
+            "type": "boolean",
+            "description": "Se o saldo gravado é igual ao reconstruído pelo ledger. Uma divergência não é corrigida: ela vai para o log e para a métrica",
+            "example": true
+          },
+          "checkedEntries": {
+            "type": "number",
+            "description": "Quantos lançamentos do ledger entraram na conta",
+            "example": 42
+          }
+        },
+        "required": [
+          "walletId",
+          "storedBalance",
+          "calculatedBalance",
+          "difference",
+          "consistent",
+          "checkedEntries"
         ]
       },
       "SubmitWagerTransactionResponse": {
