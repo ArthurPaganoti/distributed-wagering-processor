@@ -102,26 +102,45 @@ const inverseDirections: Readonly<Record<LedgerDirection, LedgerDirection>> = {
 };
 
 export class WagerTransaction {
-  private constructor(
-    readonly id: string,
-    readonly providerId: string,
-    readonly externalTransactionId: string,
-    readonly idempotencyKey: string,
-    readonly payloadHash: string,
-    readonly walletId: string,
-    readonly playerId: string,
-    readonly roundId: string,
-    readonly gameId: string,
-    readonly kind: WagerTransactionKind,
-    readonly money: Money,
-    readonly referenceExternalTransactionId: string | undefined,
-    readonly createdAt: Date,
-    private currentStatus: WagerTransactionStatus,
-    private resolvedReferenceTransactionId: string | undefined,
-    private recordedFailureCode: FailureCode | undefined,
-    private recordedObservedBalance: Money | undefined,
-    private recordedProcessedAt: Date | undefined,
-  ) {}
+  readonly id: string;
+  readonly providerId: string;
+  readonly externalTransactionId: string;
+  readonly idempotencyKey: string;
+  readonly payloadHash: string;
+  readonly walletId: string;
+  readonly playerId: string;
+  readonly roundId: string;
+  readonly gameId: string;
+  readonly kind: WagerTransactionKind;
+  readonly money: Money;
+  readonly referenceExternalTransactionId: string | undefined;
+  readonly createdAt: Date;
+  private currentStatus: WagerTransactionStatus;
+  private resolvedReferenceTransactionId: string | undefined;
+  private recordedFailureCode: FailureCode | undefined;
+  private recordedObservedBalance: Money | undefined;
+  private recordedProcessedAt: Date | undefined;
+
+  private constructor(state: WagerTransactionState) {
+    this.id = state.id;
+    this.providerId = state.providerId;
+    this.externalTransactionId = state.externalTransactionId;
+    this.idempotencyKey = state.idempotencyKey;
+    this.payloadHash = state.payloadHash;
+    this.walletId = state.walletId;
+    this.playerId = state.playerId;
+    this.roundId = state.roundId;
+    this.gameId = state.gameId;
+    this.kind = state.kind;
+    this.money = state.money;
+    this.referenceExternalTransactionId = state.referenceExternalTransactionId;
+    this.createdAt = copyDate(state.createdAt);
+    this.currentStatus = state.status;
+    this.resolvedReferenceTransactionId = state.referenceTransactionId;
+    this.recordedFailureCode = state.failureCode;
+    this.recordedObservedBalance = state.observedBalance;
+    this.recordedProcessedAt = copyOptionalDate(state.processedAt);
+  }
 
   static create(props: CreateWagerTransactionProps): WagerTransaction {
     const policy = wagerTransactionKindPolicies[props.kind];
@@ -163,26 +182,7 @@ export class WagerTransaction {
   }
 
   static rehydrate(state: WagerTransactionState): WagerTransaction {
-    return new WagerTransaction(
-      state.id,
-      state.providerId,
-      state.externalTransactionId,
-      state.idempotencyKey,
-      state.payloadHash,
-      state.walletId,
-      state.playerId,
-      state.roundId,
-      state.gameId,
-      state.kind,
-      state.money,
-      state.referenceExternalTransactionId,
-      copyDate(state.createdAt),
-      state.status,
-      state.referenceTransactionId,
-      state.failureCode,
-      state.observedBalance,
-      copyOptionalDate(state.processedAt),
-    );
+    return new WagerTransaction(state);
   }
 
   get status(): WagerTransactionStatus {
@@ -359,26 +359,14 @@ export class WagerTransaction {
   }
 
   private static pending(props: CreateWagerTransactionProps): WagerTransaction {
-    return new WagerTransaction(
-      props.id,
-      props.providerId,
-      props.externalTransactionId,
-      props.idempotencyKey,
-      props.payloadHash,
-      props.walletId,
-      props.playerId,
-      props.roundId,
-      props.gameId,
-      props.kind,
-      props.money,
-      props.referenceExternalTransactionId,
-      copyDate(props.createdAt),
-      WagerTransactionStatus.Pending,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-    );
+    return new WagerTransaction({
+      ...props,
+      status: WagerTransactionStatus.Pending,
+      referenceTransactionId: undefined,
+      failureCode: undefined,
+      observedBalance: undefined,
+      processedAt: undefined,
+    });
   }
 
   private static assertAmount(
