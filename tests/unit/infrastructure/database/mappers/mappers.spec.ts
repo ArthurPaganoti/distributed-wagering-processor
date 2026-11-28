@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'bun:test';
-import { IntegrationEvent } from '../../../../../src/core/domain/events/integration-event.js';
-import { Money } from '../../../../../src/core/domain/money/money.js';
-import { OutboxMessage } from '../../../../../src/core/domain/outbox/outbox-message.js';
-import { RejectionCode } from '../../../../../src/modules/wagering/domain/failure-code.js';
-import { WagerTransaction } from '../../../../../src/modules/wagering/domain/wager-transaction.js';
-import { WagerTransactionStatus } from '../../../../../src/modules/wagering/domain/wager-transaction-status.js';
-import { LedgerDirection } from '../../../../../src/modules/wallet/domain/ledger-direction.js';
-import { Wallet } from '../../../../../src/modules/wallet/domain/wallet.js';
-import { WalletLedgerEntry } from '../../../../../src/modules/wallet/domain/wallet-ledger-entry.js';
+import {
+  inboxMessageFromRow,
+  inboxMessageToRow,
+} from '../../../../../infrastructure/database/mappers/inbox-message.mapper.js';
 import { outboxMessageToRow } from '../../../../../infrastructure/database/mappers/outbox-message.mapper.js';
 import {
   wagerTransactionFromRow,
@@ -16,13 +11,23 @@ import {
   type WagerTransactionRow,
 } from '../../../../../infrastructure/database/mappers/wager-transaction.mapper.js';
 import {
-  walletFromRow,
-  walletToRow,
-} from '../../../../../infrastructure/database/mappers/wallet.mapper.js';
-import {
   walletLedgerEntryFromRow,
   walletLedgerEntryToRow,
 } from '../../../../../infrastructure/database/mappers/wallet-ledger-entry.mapper.js';
+import {
+  walletFromRow,
+  walletToRow,
+} from '../../../../../infrastructure/database/mappers/wallet.mapper.js';
+import { IntegrationEvent } from '../../../../../src/core/domain/events/integration-event.js';
+import { InboxMessage } from '../../../../../src/core/domain/inbox/inbox-message.js';
+import { Money } from '../../../../../src/core/domain/money/money.js';
+import { OutboxMessage } from '../../../../../src/core/domain/outbox/outbox-message.js';
+import { RejectionCode } from '../../../../../src/modules/wagering/domain/failure-code.js';
+import { WagerTransactionStatus } from '../../../../../src/modules/wagering/domain/wager-transaction-status.js';
+import { WagerTransaction } from '../../../../../src/modules/wagering/domain/wager-transaction.js';
+import { LedgerDirection } from '../../../../../src/modules/wallet/domain/ledger-direction.js';
+import { WalletLedgerEntry } from '../../../../../src/modules/wallet/domain/wallet-ledger-entry.js';
+import { Wallet } from '../../../../../src/modules/wallet/domain/wallet.js';
 
 function brl(amount: string): Money {
   return Money.from({ amount, currency: 'BRL' });
@@ -231,6 +236,7 @@ describe('wager transaction mapper', () => {
 
   it('writes only the outcome columns for an update', () => {
     const transaction = wagerTransactionFromRow(pendingRow);
+
     transaction.markProcessed({
       referenceTransactionId: undefined,
       observedBalance: brl('975'),
@@ -280,6 +286,7 @@ describe('outbox message mapper', () => {
 
   it('writes the retry and publication dates when they exist', () => {
     const message = OutboxMessage.enqueue(SomethingHappened.create());
+
     message.scheduleRetry(processedAt);
     message.markPublished(updatedAt);
 
@@ -288,5 +295,52 @@ describe('outbox message mapper', () => {
     expect(row.attempts).toBe(1);
     expect(row.nextAttemptAt).toEqual(new Date(processedAt.getTime() + 1_000));
     expect(row.publishedAt).toEqual(updatedAt);
+  });
+});
+
+describe('inbox message mapper', () => {
+  it('writes a received message without processing date', () => {
+    const message = InboxMessage.receive({
+      messageId: 'message-1',
+      consumerName: 'consumer-1',
+      payloadHash: 'hash-1',
+      receivedAt: createdAt,
+    });
+
+    expect(inboxMessageToRow(message)).toEqual({
+      consumerName: 'consumer-1',
+      messageId: 'message-1',
+      payloadHash: 'hash-1',
+      receivedAt: createdAt,
+      processedAt: null,
+    });
+  });
+
+  it('reads back a processed message', () => {
+    const row = {
+      consumerName: 'consumer-1',
+      messageId: 'message-1',
+      payloadHash: 'hash-1',
+      receivedAt: createdAt,
+      processedAt: processedAt,
+    };
+
+    const message = inboxMessageFromRow(row);
+
+    expect(message.isProcessed()).toBe(true);
+    expect(message.processedAt).toEqual(processedAt);
+    expect(inboxMessageToRow(message)).toEqual(row);
+  });
+
+  it('reads back a message that was not processed', () => {
+    expect(
+      inboxMessageFromRow({
+        consumerName: 'consumer-1',
+        messageId: 'message-1',
+        payloadHash: 'hash-1',
+        receivedAt: createdAt,
+        processedAt: null,
+      }).isProcessed(),
+    ).toBe(false);
   });
 });

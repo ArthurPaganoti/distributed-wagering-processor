@@ -1,13 +1,26 @@
 import { z } from 'zod';
+import type { WagerTransactionConsumerSettings } from '../../../src/modules/wagering/presentation/queue/wager-transaction-consumer.js';
 import {
+  configurationOrThrow,
   type Environment,
   type EnvironmentParseResult,
-  parseEnvironment,
+  mapEnvironment,
   requiredText,
 } from '../environment/environment-validation.js';
-import { InvalidConfigurationError } from '../errors/invalid-configuration.error.js';
 
 const fifoQueueName = requiredText.endsWith('.fifo');
+
+const maximumReceiveCountLimit = 1_000;
+const defaultMaximumReceiveCount = 5;
+const maximumRetryBaseDelaySeconds = 900;
+const defaultRetryBaseDelaySeconds = 1;
+const longestSqsWaitTimeSeconds = 20;
+
+const boundedWholeNumber = (
+  minimum: number,
+  maximum: number,
+  fallback: number,
+) => z.coerce.number().int().min(minimum).max(maximum).default(fallback);
 
 const awsEnvironmentSchema = z.object({
   AWS_REGION: requiredText,
@@ -17,7 +30,26 @@ const awsEnvironmentSchema = z.object({
   WAGER_TRANSACTIONS_QUEUE: fifoQueueName,
   WAGER_TRANSACTIONS_DEAD_LETTER_QUEUE: fifoQueueName,
   WAGERING_EVENTS_QUEUE: fifoQueueName,
+  SQS_MAXIMUM_RECEIVE_COUNT: boundedWholeNumber(
+    1,
+    maximumReceiveCountLimit,
+    defaultMaximumReceiveCount,
+  ),
+  SQS_RETRY_BASE_DELAY_SECONDS: boundedWholeNumber(
+    0,
+    maximumRetryBaseDelaySeconds,
+    defaultRetryBaseDelaySeconds,
+  ),
+  SQS_WAIT_TIME_SECONDS: boundedWholeNumber(
+    0,
+    longestSqsWaitTimeSeconds,
+    longestSqsWaitTimeSeconds,
+  ),
 });
+
+export interface QueueConsumerSettings extends WagerTransactionConsumerSettings {
+  readonly waitTimeSeconds: number;
+}
 
 export class AwsConfiguration {
   private constructor(
@@ -30,38 +62,37 @@ export class AwsConfiguration {
       readonly wagerTransactionsDeadLetter: string;
       readonly wageringEvents: string;
     },
+    readonly consumer: QueueConsumerSettings,
   ) {}
 
   static parse(
     environment: Environment,
   ): EnvironmentParseResult<AwsConfiguration> {
-    const result = parseEnvironment(awsEnvironmentSchema, environment);
-    if (!result.success) {
-      return result;
-    }
-
-    return {
-      success: true,
-      data: new AwsConfiguration(
-        result.data.AWS_REGION,
-        result.data.AWS_ENDPOINT_URL,
-        result.data.AWS_ACCESS_KEY_ID,
-        result.data.AWS_SECRET_ACCESS_KEY,
-        {
-          wagerTransactions: result.data.WAGER_TRANSACTIONS_QUEUE,
-          wagerTransactionsDeadLetter:
-            result.data.WAGER_TRANSACTIONS_DEAD_LETTER_QUEUE,
-          wageringEvents: result.data.WAGERING_EVENTS_QUEUE,
-        },
-      ),
-    };
+    return mapEnvironment(
+      awsEnvironmentSchema,
+      environment,
+      (parsed) =>
+        new AwsConfiguration(
+          parsed.AWS_REGION,
+          parsed.AWS_ENDPOINT_URL,
+          parsed.AWS_ACCESS_KEY_ID,
+          parsed.AWS_SECRET_ACCESS_KEY,
+          {
+            wagerTransactions: parsed.WAGER_TRANSACTIONS_QUEUE,
+            wagerTransactionsDeadLetter:
+              parsed.WAGER_TRANSACTIONS_DEAD_LETTER_QUEUE,
+            wageringEvents: parsed.WAGERING_EVENTS_QUEUE,
+          },
+          {
+            maximumReceiveCount: parsed.SQS_MAXIMUM_RECEIVE_COUNT,
+            retryBaseDelaySeconds: parsed.SQS_RETRY_BASE_DELAY_SECONDS,
+            waitTimeSeconds: parsed.SQS_WAIT_TIME_SECONDS,
+          },
+        ),
+    );
   }
 
   static fromEnvironment(environment: Environment): AwsConfiguration {
-    const result = AwsConfiguration.parse(environment);
-    if (!result.success) {
-      throw new InvalidConfigurationError(result.problems);
-    }
-    return result.data;
+    return configurationOrThrow(AwsConfiguration.parse(environment));
   }
 }

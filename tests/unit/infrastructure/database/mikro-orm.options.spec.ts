@@ -1,13 +1,14 @@
-import { describe, expect, it } from 'bun:test';
 import { Migrator } from '@mikro-orm/migrations';
+import { describe, expect, it } from 'bun:test';
 import {
   createMikroOrmOptions,
   migrationsPath,
 } from '../../../../infrastructure/database/mikro-orm.options.js';
+import { InboxMessageRecord } from '../../../../infrastructure/database/records/inbox-message.record.js';
 import { OutboxMessageRecord } from '../../../../infrastructure/database/records/outbox-message.record.js';
 import { WagerTransactionRecord } from '../../../../infrastructure/database/records/wager-transaction.record.js';
-import { WalletRecord } from '../../../../infrastructure/database/records/wallet.record.js';
 import { WalletLedgerEntryRecord } from '../../../../infrastructure/database/records/wallet-ledger-entry.record.js';
+import { WalletRecord } from '../../../../infrastructure/database/records/wallet.record.js';
 
 const database = {
   host: 'database-host',
@@ -48,6 +49,7 @@ describe('createMikroOrmOptions', () => {
       WagerTransactionRecord,
       WalletLedgerEntryRecord,
       OutboxMessageRecord,
+      InboxMessageRecord,
     ]);
   });
 

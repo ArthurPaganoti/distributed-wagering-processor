@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { InvalidConfigurationError } from '../../../../../infrastructure/configuration/errors/invalid-configuration.error.js';
 import { AwsConfiguration } from '../../../../../infrastructure/configuration/aws/aws-configuration.js';
+import { InvalidConfigurationError } from '../../../../../infrastructure/configuration/errors/invalid-configuration.error.js';
 
 const validEnvironment: Readonly<Record<string, string>> = {
   AWS_REGION: 'us-east-1',
@@ -22,6 +22,7 @@ function problemsOf(
   environment: Readonly<Record<string, string | undefined>>,
 ): readonly string[] {
   const result = AwsConfiguration.parse(environment);
+
   return result.success ? [] : result.problems;
 }
 
@@ -31,6 +32,7 @@ describe('AwsConfiguration', () => {
       const result = AwsConfiguration.parse(validEnvironment);
 
       expect(result.success).toBe(true);
+
       if (result.success) {
         expect(result.data.region).toBe('us-east-1');
         expect(result.data.endpointUrl).toBe('http://localhost:4566');
@@ -44,12 +46,56 @@ describe('AwsConfiguration', () => {
       }
     });
 
+    it('uses the default consumer settings when they are missing', () => {
+      const result = AwsConfiguration.parse(validEnvironment);
+
+      expect(result.success && result.data.consumer).toEqual({
+        maximumReceiveCount: 5,
+        retryBaseDelaySeconds: 1,
+        waitTimeSeconds: 20,
+      });
+    });
+
+    it('reads the consumer settings', () => {
+      const result = AwsConfiguration.parse(
+        environmentWith({
+          SQS_MAXIMUM_RECEIVE_COUNT: '3',
+          SQS_RETRY_BASE_DELAY_SECONDS: '0',
+          SQS_WAIT_TIME_SECONDS: '1',
+        }),
+      );
+
+      expect(result.success && result.data.consumer).toEqual({
+        maximumReceiveCount: 3,
+        retryBaseDelaySeconds: 0,
+        waitTimeSeconds: 1,
+      });
+    });
+
+    it.each([
+      ['SQS_MAXIMUM_RECEIVE_COUNT', '0'],
+      ['SQS_MAXIMUM_RECEIVE_COUNT', '1001'],
+      ['SQS_MAXIMUM_RECEIVE_COUNT', 'five'],
+      ['SQS_RETRY_BASE_DELAY_SECONDS', '-1'],
+      ['SQS_RETRY_BASE_DELAY_SECONDS', '901'],
+      ['SQS_RETRY_BASE_DELAY_SECONDS', '1.5'],
+      ['SQS_WAIT_TIME_SECONDS', '21'],
+      ['SQS_WAIT_TIME_SECONDS', '-1'],
+    ])('rejects %s=%s', (variable, value) => {
+      const result = AwsConfiguration.parse(
+        environmentWith({ [variable]: value }),
+      );
+
+      expect(result.success).toBe(false);
+    });
+
     it('accepts a missing endpoint url so the real aws endpoint is used', () => {
       const result = AwsConfiguration.parse(
         environmentWith({ AWS_ENDPOINT_URL: undefined }),
       );
 
       expect(result.success).toBe(true);
+
       if (result.success) {
         expect(result.data.endpointUrl).toBeUndefined();
       }

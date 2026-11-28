@@ -1,6 +1,11 @@
 import { ClockPort } from '../../src/core/application/ports/clock.port.js';
 import { IdentifierGeneratorPort } from '../../src/core/application/ports/identifier-generator.port.js';
+import { InboxRepositoryPort } from '../../src/core/application/ports/inbox-repository.port.js';
 import { OutboxRepositoryPort } from '../../src/core/application/ports/outbox-repository.port.js';
+import {
+  InboxMessage,
+  type InboxMessageState,
+} from '../../src/core/domain/inbox/inbox-message.js';
 import type { OutboxMessage } from '../../src/core/domain/outbox/outbox-message.js';
 import { ExternalTransactionConflictError } from '../../src/modules/wagering/application/errors/external-transaction-conflict.error.js';
 import { WagerTransactionReaderPort } from '../../src/modules/wagering/application/ports/wager-transaction-reader.port.js';
@@ -9,21 +14,21 @@ import {
   type WageringRepositories,
   WageringUnitOfWorkPort,
 } from '../../src/modules/wagering/application/ports/wagering-unit-of-work.port.js';
+import { WagerTransactionKind } from '../../src/modules/wagering/domain/wager-transaction-kind.js';
+import { WagerTransactionStatus } from '../../src/modules/wagering/domain/wager-transaction-status.js';
 import {
   WagerTransaction,
   type WagerTransactionState,
 } from '../../src/modules/wagering/domain/wager-transaction.js';
-import { WagerTransactionKind } from '../../src/modules/wagering/domain/wager-transaction-kind.js';
-import { WagerTransactionStatus } from '../../src/modules/wagering/domain/wager-transaction-status.js';
 import { ConcurrentWalletUpdateError } from '../../src/modules/wallet/application/errors/concurrent-wallet-update.error.js';
 import { WalletAlreadyExistsError } from '../../src/modules/wallet/application/errors/wallet-already-exists.error.js';
 import { WalletReaderPort } from '../../src/modules/wallet/application/ports/wallet-reader.port.js';
 import { WalletRepositoryPort } from '../../src/modules/wallet/application/ports/wallet-repository.port.js';
+import type { WalletLedgerEntry } from '../../src/modules/wallet/domain/wallet-ledger-entry.js';
 import {
   Wallet,
   type WalletState,
 } from '../../src/modules/wallet/domain/wallet.js';
-import type { WalletLedgerEntry } from '../../src/modules/wallet/domain/wallet-ledger-entry.js';
 
 export class FixedClock extends ClockPort {
   constructor(private current: Date) {
@@ -48,6 +53,7 @@ export class SequentialIdentifierGenerator extends IdentifierGeneratorPort {
 
   generate(): string {
     this.counter += 1;
+
     return `${this.prefix}-${String(this.counter)}`;
   }
 }
@@ -90,6 +96,7 @@ function transactionState(
 }
 
 interface StoreContents {
+  inboxMessages: Map<string, InboxMessageState>;
   wallets: Map<string, WalletState>;
   transactions: Map<string, WagerTransactionState>;
   ledgerEntries: WalletLedgerEntry[];
@@ -98,6 +105,7 @@ interface StoreContents {
 
 export class InMemoryWageringStore {
   contents: StoreContents = {
+    inboxMessages: new Map(),
     wallets: new Map(),
     transactions: new Map(),
     ledgerEntries: [],
@@ -108,12 +116,24 @@ export class InMemoryWageringStore {
     return this.contents.ledgerEntries;
   }
 
+  inboxMessage(
+    consumerName: string,
+    messageId: string,
+  ): InboxMessage | undefined {
+    const state = this.contents.inboxMessages.get(
+      `${consumerName}/${messageId}`,
+    );
+
+    return state === undefined ? undefined : InboxMessage.rehydrate(state);
+  }
+
   get outboxMessages(): readonly OutboxMessage[] {
     return this.contents.outboxMessages;
   }
 
   wallet(walletId: string): Wallet | undefined {
     const state = this.contents.wallets.get(walletId);
+
     return state === undefined ? undefined : Wallet.rehydrate(state);
   }
 
@@ -125,6 +145,7 @@ export class InMemoryWageringStore {
 
   transaction(transactionId: string): WagerTransaction | undefined {
     const state = this.contents.transactions.get(transactionId);
+
     return state === undefined ? undefined : WagerTransaction.rehydrate(state);
   }
 
@@ -141,6 +162,7 @@ export class InMemoryWageringStore {
 
   snapshot(): StoreContents {
     return {
+      inboxMessages: new Map(this.contents.inboxMessages),
       wallets: new Map(this.contents.wallets),
       transactions: new Map(this.contents.transactions),
       ledgerEntries: [...this.contents.ledgerEntries],
@@ -169,17 +191,21 @@ export class InMemoryWalletRepository extends WalletRepositoryPort {
         );
       }
     }
+
     this.store.saveWallet(wallet);
+
     return Promise.resolve();
   }
 
   appendLedgerEntry(entry: WalletLedgerEntry): Promise<void> {
     this.store.contents.ledgerEntries.push(entry);
+
     return Promise.resolve();
   }
 
   recordMovement(wallet: Wallet, entry: WalletLedgerEntry): Promise<void> {
     const expectedVersion = entry.walletVersion - 1;
+
     if (
       this.store.contents.wallets.get(wallet.id)?.version !== expectedVersion
     ) {
@@ -187,7 +213,9 @@ export class InMemoryWalletRepository extends WalletRepositoryPort {
         new ConcurrentWalletUpdateError(wallet.id, expectedVersion),
       );
     }
+
     this.store.saveWallet(wallet);
+
     return this.appendLedgerEntry(entry);
   }
 }
@@ -202,10 +230,13 @@ export class InMemoryWagerTransactionRepository extends WagerTransactionReposito
       transaction.providerId,
       transaction.idempotencyKey,
     );
+
     if (existing !== undefined) {
       return false;
     }
+
     await this.add(transaction);
+
     return true;
   }
 
@@ -214,17 +245,20 @@ export class InMemoryWagerTransactionRepository extends WagerTransactionReposito
       transaction.providerId,
       transaction.externalTransactionId,
     );
+
     if (sameExternalTransaction !== undefined) {
       throw new ExternalTransactionConflictError(
         transaction.providerId,
         transaction.externalTransactionId,
       );
     }
+
     this.store.saveTransaction(transaction);
   }
 
   update(transaction: WagerTransaction): Promise<void> {
     this.store.saveTransaction(transaction);
+
     return Promise.resolve();
   }
 
@@ -273,6 +307,60 @@ export class InMemoryWagerTransactionRepository extends WagerTransactionReposito
   }
 }
 
+function inboxKey(consumerName: string, messageId: string): string {
+  return `${consumerName}/${messageId}`;
+}
+
+function inboxState(message: InboxMessage): InboxMessageState {
+  return {
+    messageId: message.messageId,
+    consumerName: message.consumerName,
+    payloadHash: message.payloadHash,
+    receivedAt: message.receivedAt,
+    processedAt: message.processedAt,
+  };
+}
+
+export class InMemoryInboxRepository extends InboxRepositoryPort {
+  constructor(private readonly store: InMemoryWageringStore) {
+    super();
+  }
+
+  receive(message: InboxMessage): Promise<boolean> {
+    const key = inboxKey(message.consumerName, message.messageId);
+
+    if (this.store.contents.inboxMessages.has(key)) {
+      return Promise.resolve(false);
+    }
+
+    this.store.contents.inboxMessages.set(key, inboxState(message));
+
+    return Promise.resolve(true);
+  }
+
+  find(
+    consumerName: string,
+    messageId: string,
+  ): Promise<InboxMessage | undefined> {
+    const state = this.store.contents.inboxMessages.get(
+      inboxKey(consumerName, messageId),
+    );
+
+    return Promise.resolve(
+      state === undefined ? undefined : InboxMessage.rehydrate(state),
+    );
+  }
+
+  markProcessed(message: InboxMessage): Promise<void> {
+    this.store.contents.inboxMessages.set(
+      inboxKey(message.consumerName, message.messageId),
+      inboxState(message),
+    );
+
+    return Promise.resolve();
+  }
+}
+
 export class InMemoryOutboxRepository extends OutboxRepositoryPort {
   constructor(private readonly store: InMemoryWageringStore) {
     super();
@@ -280,6 +368,7 @@ export class InMemoryOutboxRepository extends OutboxRepositoryPort {
 
   add(messages: readonly OutboxMessage[]): Promise<void> {
     this.store.contents.outboxMessages.push(...messages);
+
     return Promise.resolve();
   }
 }
@@ -296,6 +385,7 @@ export class InMemoryWageringUnitOfWork extends WageringUnitOfWorkPort {
       wallets: new InMemoryWalletRepository(this.store),
       wagerTransactions: new InMemoryWagerTransactionRepository(this.store),
       outbox: new InMemoryOutboxRepository(this.store),
+      inbox: new InMemoryInboxRepository(this.store),
     };
   }
 
@@ -303,7 +393,9 @@ export class InMemoryWageringUnitOfWork extends WageringUnitOfWorkPort {
     work: (repositories: WageringRepositories) => Promise<Result>,
   ): Promise<Result> {
     this.runs += 1;
+
     const snapshot = this.store.snapshot();
+
     try {
       return await work(this.repositories());
     } catch (error) {

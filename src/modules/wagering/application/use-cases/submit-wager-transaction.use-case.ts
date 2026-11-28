@@ -1,21 +1,29 @@
-import { ProviderMismatchError } from '../../../../core/application/errors/provider-mismatch.error.js';
+import { assertActsForOwnProvider } from '../../../../core/application/assert-acts-for-own-provider.js';
+import { InboxMessageConflictError } from '../../../../core/application/errors/inbox-message-conflict.error.js';
+import type { EventOrigin } from '../../../../core/application/event-context-factory.js';
 import type { ClockPort } from '../../../../core/application/ports/clock.port.js';
 import type { IdentifierGeneratorPort } from '../../../../core/application/ports/identifier-generator.port.js';
+import {
+  completeDelivery,
+  type QueueDelivery,
+  receiveDelivery,
+} from '../../../../core/application/queue-delivery.js';
+import type { InboxMessage } from '../../../../core/domain/inbox/inbox-message.js';
 import type { Money } from '../../../../core/domain/money/money.js';
 import { WalletNotFoundError } from '../../../wallet/application/errors/wallet-not-found.error.js';
 import type { FailureCode } from '../../domain/failure-code.js';
-import { WagerTransaction } from '../../domain/wager-transaction.js';
 import type { WagerTransactionKind } from '../../domain/wager-transaction-kind.js';
 import type { WagerTransactionStatus } from '../../domain/wager-transaction-status.js';
+import type { WagerTransaction } from '../../domain/wager-transaction.js';
 import { IdempotencyKeyConflictError } from '../errors/idempotency-key-conflict.error.js';
-import { hashWagerTransactionPayload } from '../hash-wager-transaction-payload.js';
 import type {
   WageringRepositories,
   WageringUnitOfWorkPort,
 } from '../ports/wagering-unit-of-work.port.js';
 import type { WagerTransactionProcessor } from '../services/wager-transaction-processor.js';
+import { wagerTransactionFromCommand } from '../wager-transaction-from-command.js';
 
-export interface SubmitWagerTransactionCommand {
+export interface SubmitWagerTransactionCommand extends EventOrigin {
   readonly idempotencyKey: string;
   readonly providerId: string;
   readonly externalTransactionId: string;
@@ -27,8 +35,7 @@ export interface SubmitWagerTransactionCommand {
   readonly money: Money;
   readonly referenceExternalTransactionId: string | undefined;
   readonly authenticatedProviderId: string | undefined;
-  readonly correlationId: string;
-  readonly causationId: string | undefined;
+  readonly delivery?: QueueDelivery;
 }
 
 export interface SubmitWagerTransactionResult {
@@ -37,6 +44,31 @@ export interface SubmitWagerTransactionResult {
   readonly balance: Money | undefined;
   readonly failureCode: FailureCode | undefined;
   readonly idempotentReplay: boolean;
+}
+
+function resultOf(
+  transaction: WagerTransaction,
+  idempotentReplay: boolean,
+): SubmitWagerTransactionResult {
+  return {
+    transactionId: transaction.id,
+    status: transaction.status,
+    balance: transaction.observedBalance,
+    failureCode: transaction.failureCode,
+    idempotentReplay,
+  };
+}
+
+function firstResultOf(
+  transaction: WagerTransaction,
+): SubmitWagerTransactionResult {
+  return resultOf(transaction, false);
+}
+
+function replayResultOf(
+  transaction: WagerTransaction,
+): SubmitWagerTransactionResult {
+  return resultOf(transaction, true);
 }
 
 export class SubmitWagerTransactionUseCase {
@@ -50,60 +82,99 @@ export class SubmitWagerTransactionUseCase {
   async execute(
     command: SubmitWagerTransactionCommand,
   ): Promise<SubmitWagerTransactionResult> {
-    const { authenticatedProviderId, providerId } = command;
-    if (
-      authenticatedProviderId !== undefined &&
-      authenticatedProviderId !== providerId
-    ) {
-      throw new ProviderMismatchError(authenticatedProviderId, providerId);
-    }
-    const candidate = WagerTransaction.create({
-      id: this.identifiers.generate(),
-      providerId,
-      externalTransactionId: command.externalTransactionId,
-      idempotencyKey: command.idempotencyKey,
-      payloadHash: hashWagerTransactionPayload(command),
-      walletId: command.walletId,
-      playerId: command.playerId,
-      roundId: command.roundId,
-      gameId: command.gameId,
-      kind: command.kind,
-      money: command.money,
-      referenceExternalTransactionId: command.referenceExternalTransactionId,
-      createdAt: this.clock.now(),
-    });
+    assertActsForOwnProvider(
+      command.authenticatedProviderId,
+      command.providerId,
+    );
+
+    const submittedAt = this.clock.now();
+    const candidate = wagerTransactionFromCommand(
+      command,
+      this.identifiers.generate(),
+      submittedAt,
+    );
+
     return this.unitOfWork.run(async (repositories) => {
-      const wallet = await repositories.wallets.findForUpdate(
-        candidate.walletId,
+      const reception = await receiveDelivery(
+        command.delivery,
+        submittedAt,
+        repositories.inbox,
       );
-      if (wallet === undefined) {
-        await this.assertKeyIsFree(candidate, repositories);
-        throw new WalletNotFoundError(candidate.walletId);
+
+      if (reception.isRedelivery) {
+        return this.redelivery(candidate, reception.inboxMessage, repositories);
       }
-      if (!(await repositories.wagerTransactions.claim(candidate))) {
-        return this.replay(candidate, repositories);
-      }
-      await this.processor.process(candidate, wallet, repositories, {
-        correlationId: command.correlationId,
-        causationId: command.causationId,
-      });
-      return SubmitWagerTransactionUseCase.resultOf(candidate, false);
+
+      const result = await this.submit(candidate, command, repositories);
+
+      await completeDelivery(
+        reception.inboxMessage,
+        this.clock.now(),
+        repositories.inbox,
+      );
+
+      return result;
     });
   }
 
-  private async assertKeyIsFree(
+  private async submit(
+    candidate: WagerTransaction,
+    origin: EventOrigin,
+    repositories: WageringRepositories,
+  ): Promise<SubmitWagerTransactionResult> {
+    const wallet = await repositories.wallets.findForUpdate(candidate.walletId);
+
+    if (wallet === undefined) {
+      await this.assertIdempotencyKeyIsFree(candidate, repositories);
+
+      throw new WalletNotFoundError(candidate.walletId);
+    }
+
+    const wasClaimed = await repositories.wagerTransactions.claim(candidate);
+
+    if (!wasClaimed) {
+      return this.replay(candidate, repositories);
+    }
+
+    await this.processor.process(candidate, wallet, repositories, {
+      correlationId: origin.correlationId,
+      causationId: origin.causationId,
+    });
+
+    return firstResultOf(candidate);
+  }
+
+  private async redelivery(
+    candidate: WagerTransaction,
+    inboxMessage: InboxMessage,
+    repositories: WageringRepositories,
+  ): Promise<SubmitWagerTransactionResult> {
+    const storedInboxMessage = await repositories.inbox.find(
+      inboxMessage.consumerName,
+      inboxMessage.messageId,
+    );
+
+    const isSameMessage =
+      storedInboxMessage?.matchesPayload(inboxMessage.payloadHash) === true;
+
+    if (!isSameMessage) {
+      throw new InboxMessageConflictError(
+        inboxMessage.consumerName,
+        inboxMessage.messageId,
+      );
+    }
+
+    return this.replay(candidate, repositories);
+  }
+
+  private async assertIdempotencyKeyIsFree(
     candidate: WagerTransaction,
     repositories: WageringRepositories,
   ): Promise<void> {
-    const existing = await repositories.wagerTransactions.findByIdempotencyKey(
-      candidate.providerId,
-      candidate.idempotencyKey,
-    );
+    const existing = await this.transactionWithSameKey(candidate, repositories);
+
     if (existing !== undefined) {
-      throw new IdempotencyKeyConflictError(
-        candidate.providerId,
-        candidate.idempotencyKey,
-      );
+      throw SubmitWagerTransactionUseCase.keyConflictOf(candidate);
     }
   }
 
@@ -111,32 +182,34 @@ export class SubmitWagerTransactionUseCase {
     candidate: WagerTransaction,
     repositories: WageringRepositories,
   ): Promise<SubmitWagerTransactionResult> {
-    const existing = await repositories.wagerTransactions.findByIdempotencyKey(
+    const existing = await this.transactionWithSameKey(candidate, repositories);
+
+    const isSamePayload =
+      existing !== undefined && existing.matchesPayload(candidate.payloadHash);
+
+    if (!isSamePayload) {
+      throw SubmitWagerTransactionUseCase.keyConflictOf(candidate);
+    }
+
+    return replayResultOf(existing);
+  }
+
+  private async transactionWithSameKey(
+    candidate: WagerTransaction,
+    repositories: WageringRepositories,
+  ): Promise<WagerTransaction | undefined> {
+    return repositories.wagerTransactions.findByIdempotencyKey(
       candidate.providerId,
       candidate.idempotencyKey,
     );
-    if (
-      existing === undefined ||
-      !existing.matchesPayload(candidate.payloadHash)
-    ) {
-      throw new IdempotencyKeyConflictError(
-        candidate.providerId,
-        candidate.idempotencyKey,
-      );
-    }
-    return SubmitWagerTransactionUseCase.resultOf(existing, true);
   }
 
-  private static resultOf(
-    transaction: WagerTransaction,
-    idempotentReplay: boolean,
-  ): SubmitWagerTransactionResult {
-    return {
-      transactionId: transaction.id,
-      status: transaction.status,
-      balance: transaction.observedBalance,
-      failureCode: transaction.failureCode,
-      idempotentReplay,
-    };
+  private static keyConflictOf(
+    candidate: WagerTransaction,
+  ): IdempotencyKeyConflictError {
+    return new IdempotencyKeyConflictError(
+      candidate.providerId,
+      candidate.idempotencyKey,
+    );
   }
 }
