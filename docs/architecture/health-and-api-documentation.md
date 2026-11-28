@@ -38,6 +38,13 @@ A mensagem original do erro nunca aparece. A rota é aberta, e uma mensagem como
 `password authentication failed for user "wagering"` entregaria a qualquer um o usuário do banco e
 o tipo de falha. Os detalhes vão para os logs quando a observabilidade chegar.
 
+## Métricas
+
+`GET /metrics` expõe as métricas da instância no formato texto do Prometheus, com o `prom-client`.
+Ela é aberta, como os health checks, porque quem coleta métricas costuma não ter credencial. Hoje
+ela tem as métricas da [reconciliação](reconciliation.md#métricas); as outras que o desafio pede
+chegam com a observabilidade.
+
 Cada verificação tem dois segundos para responder. As duas rodam ao mesmo tempo, então o `ready`
 nunca demora mais que isso, mesmo com uma dependência travada. Uma dependência que não responde a
 tempo conta como fora do ar.

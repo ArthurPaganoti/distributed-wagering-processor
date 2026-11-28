@@ -30,7 +30,8 @@ Docker Compose.
   IdP, nunca do que o chamador declara.
 - **Audience** `wagering-api`, para que um token emitido para outro serviço não seja aceito.
 - **Scopes por responsabilidade:** `wagering:write` e `wagering:read` para provedores,
-  `wallets:write` e `wallets:read` para o backoffice e `reconciliation:run` para operações.
+  `wallets:write` e `wallets:read` para o backoffice e `reconciliation:run` para operações, que é
+  o scope da rota de [reconciliação](reconciliation.md).
 
 ```mermaid
 sequenceDiagram

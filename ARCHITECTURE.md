@@ -234,8 +234,8 @@ Detalhes: [docs/architecture/wager-submission.md](docs/architecture/wager-submis
 
 ## API HTTP
 
-São seis rotas: abrir e consultar a wallet, listar o ledger, submeter e consultar transações pelo
-id interno e pelo id do provedor. Os controllers só validam o pedido, chamam o caso de uso e montam a
+São sete rotas: abrir e consultar a wallet, listar o ledger, reconciliar a wallet, submeter e
+consultar transações pelo id interno e pelo id do provedor. Os controllers só validam o pedido, chamam o caso de uso e montam a
 resposta.
 
 Cada situação tem um status HTTP próprio, igual em todas as rotas, para o provedor decidir sem ler
@@ -326,7 +326,24 @@ A especificação OpenAPI é gerada a partir do código, com o `@nestjs/swagger`
 com a aplicação rodando e versionada em `docs/swagger/openapi.json`. Os testes falham se alguma
 rota ficar sem descrição ou se o arquivo versionado ficar desatualizado.
 
+`GET /metrics` expõe as métricas da instância no formato do Prometheus, com o `prom-client`, e é
+aberta como os health checks.
+
 Detalhes: [docs/architecture/health-and-api-documentation.md](docs/architecture/health-and-api-documentation.md)
+
+## Reconciliação
+
+`POST /wallets/:walletId/reconciliation` compara o saldo gravado com o saldo reconstruído pelo
+ledger e devolve o formato do desafio: `storedBalance`, `calculatedBalance`, `difference`,
+`consistent` e `checkedEntries`. Os dois saldos saem de uma única consulta SQL, que vê um só retrato
+do banco; como o saldo e o lançamento entram no mesmo `COMMIT`, a reconciliação nunca acusa uma
+divergência falsa no meio de uma aposta, e não trava nada.
+
+Uma divergência não é corrigida: ela volta com `consistent: false`, vai para um aviso no log com os
+valores e soma em `wallet_reconciliation_divergences_total`. Corrigir o saldo apagaria a evidência
+do problema. A rota exige o scope `reconciliation:run`.
+
+Detalhes: [docs/architecture/reconciliation.md](docs/architecture/reconciliation.md)
 
 ## Testes
 

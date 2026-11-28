@@ -10,12 +10,15 @@ resultado em resposta. Nenhuma regra de negócio fica nos controllers.
 | `POST /wallets` | `OpenWalletUseCase` | `wallets:write` |
 | `GET /wallets/:walletId` | `GetWalletUseCase` | `wallets:read` |
 | `GET /wallets/:walletId/ledger?cursor=...&limit=50` | `ListWalletLedgerUseCase` | `wallets:read` |
+| `POST /wallets/:walletId/reconciliation` | `ReconcileWalletUseCase` | `reconciliation:run` |
 | `POST /wagering/transactions` | `SubmitWagerTransactionUseCase` | `wagering:write` |
 | `GET /wagering/transactions/:transactionId` | `GetWagerTransactionUseCase` | `wagering:read` |
 | `GET /providers/:providerId/wagering/transactions/:externalTransactionId` | `FindProviderWagerTransactionUseCase` | `wagering:read` |
 
-Os health checks continuam abertos, como está em
-[health checks e documentação da API](health-and-api-documentation.md).
+Os health checks e o `GET /metrics` continuam abertos, como está em
+[health checks e documentação da API](health-and-api-documentation.md). A reconciliação está
+explicada em [reconciliação](reconciliation.md): ela responde `200` também quando acha uma
+divergência, com `consistent: false`, porque a conferência funcionou.
 
 O `POST /wallets` fica no contexto de apostas (`wagering/presentation/http/`), porque a abertura
 cria a transação `OPENING`, e `wallet/` não pode conhecer `wagering/`. As consultas da wallet ficam

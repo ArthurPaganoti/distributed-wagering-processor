@@ -35,6 +35,7 @@ infrastructure/
   database/
   health/
   messaging/
+  observability/
   scheduling/
   system/
 tests/
@@ -109,7 +110,8 @@ pasta cheia de arquivos soltos.
 `infrastructure/configuration/database/` e `infrastructure/database/` são coisas diferentes: a
 primeira só lê as variáveis do Postgres; a segunda é o banco em si, com o MikroORM, as migrations,
 os records, os mappers, os repositórios, os leitores e a unidade de trabalho. `infrastructure/system/` tem o
-relógio e o gerador de ids.
+relógio, o gerador de ids e o loop dos workers. `infrastructure/observability/` tem as métricas, com
+o `prom-client`, e `infrastructure/scheduling/` tem o loop do worker de pendentes.
 
 Algumas escolhas de nome:
 

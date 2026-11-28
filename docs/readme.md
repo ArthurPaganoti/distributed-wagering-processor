@@ -30,6 +30,7 @@ Explicação detalhada de cada parte do projeto. O resumo das decisões fica no
 | [Consumidor da fila](architecture/queue-consumer.md) | O worker, a inbox, o que acontece com cada mensagem, retry, DLQ e SIGTERM |
 | [Referências pendentes](architecture/pending-references.md) | O worker que tenta de novo as transações que chegaram antes da referência, o limite e por quê |
 | [Publisher da outbox](architecture/outbox-publisher.md) | A reserva com `SKIP LOCKED` e lease, o envio fora da transação, retry, entrega pelo menos uma vez e limitações |
+| [Reconciliação](architecture/reconciliation.md) | A conferência do saldo com o ledger, a divergência no log, na métrica e na resposta, e por que uma consulta só |
 | [API HTTP](architecture/http-api.md) | As rotas, o status de cada situação, a validação, o cursor do ledger e o correlation id |
 | [Health checks e documentação da API](architecture/health-and-api-documentation.md) | `/health/live`, `/health/ready` e o Swagger |
 | [Testes](architecture/testing.md) | Testes de unidade, integração e end-to-end |

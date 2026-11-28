@@ -53,12 +53,13 @@ ele mostra `ok` ou `FALHOU` em cada cenário e sai com erro se algum falhar.
 | Idempotência | Replay de cada resultado, o mesmo payload escrito de outro jeito, conflito por cada campo, chave por provedor, a mesma chave ao mesmo tempo com payloads diferentes |
 | Referências | Cada combinação proibida, outra rodada, outra wallet, outro provedor, a própria transação, referência que ainda não chegou |
 | Ledger | Paginação, cursor estável enquanto entram movimentos, leitura durante escritas, wallet aberta com zero |
+| Reconciliação | O formato do desafio em cada instância, a reconciliação durante 100 apostas concorrentes sem divergência falsa, a divergência forçada na resposta e na métrica da instância, `404`, `400` e o banco fora do ar |
 | Concorrência | As duas apostas de `80.00` sobre `100.00` dez vezes em instâncias diferentes, a mesma aposta 50 vezes, 30 apostas disputando o saldo, 20 wallets em paralelo, estornos simultâneos |
 | Quedas | As três instâncias reiniciadas, uma instância morta com `kill -9` no meio de 300 apostas, o Postgres parado e de volta, uma instância sem banco |
 | Fila | Cada tipo pela fila, entrega repetida, a mesma aposta em 50 mensagens nos três workers, as duas apostas de `80.00` pela fila, fila e API com a mesma chave nos dois sentidos, fila e API ao mesmo tempo na mesma wallet, cada motivo de DLQ, rejeição e pendente sem DLQ |
 | Quedas do worker | Um worker morto com `kill -9` no meio de 200 mensagens, SIGTERM nos três no meio de 150 mensagens, o Postgres parado enquanto as mensagens chegam |
 | Outbox | Os eventos de cada resultado chegam uma vez na fila de eventos com o envelope, o grupo e a deduplicação certos, nada do replay, 100 apostas em três APIs publicadas pelos três workers, a fila de eventos fora do alcance com retry, um worker morto com `kill -9` no meio de 602 eventos, SIGTERM no meio da publicação sem deixar evento reservado sem registro, o Postgres parado, a trigger que impede reescrever um evento |
-| Invariantes no banco | Saldo igual ao ledger em toda wallet, nenhum saldo negativo, versões sem buraco, um lançamento por transação que mexe no saldo, nenhuma reversão dupla, um evento por resultado, nenhum evento publicado antes de acontecer, colunas de dinheiro em `numeric(20,2)` e ledger que não aceita alteração |
+| Invariantes no banco | Cada wallet reconciliada pela API sem divergência, saldo igual ao ledger em toda wallet, nenhum saldo negativo, versões sem buraco, um lançamento por transação que mexe no saldo, nenhuma reversão dupla, um evento por resultado, nenhum evento publicado antes de acontecer, colunas de dinheiro em `numeric(20,2)` e ledger que não aceita alteração |
 
 Alguns cenários mexem no ambiente local: os de `kill -9` e de SIGTERM matam processos que o próprio
 script subiu, e os do Postgres param o container `wagering-postgres` e ligam de novo, mesmo se o
