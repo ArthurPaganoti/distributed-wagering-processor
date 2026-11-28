@@ -8,6 +8,7 @@ São três grupos:
 | `bun run test:integration` | Banco e filas de verdade: migrations, comando de migrations, cada garantia do schema, repositórios, submissão de transações com concorrência real, filas, DLQ, o worker com filas temporárias e o publisher da outbox com dois publishers juntos | Sim |
 | `bun run test:end-to-end` | A aplicação inteira subindo, inclusive como processo separado e com a autenticação ligada | Sim |
 | `bun run test:scenarios` | A API e o worker de verdade, três instâncias de cada, contra o Postgres e o MiniStack: todos os casos de sucesso e de erro, concorrência, quedas e invariantes | Sim |
+| `bun run test:load` | Vazão, latência, espera por lock e atraso da outbox com três instâncias de cada, e a correção depois da carga. Explicado em [teste de carga](load-test.md) | Sim |
 
 Nos testes de integração e end-to-end, nada de banco ou fila é substituído por mock: eles conversam
 com o Postgres e o MiniStack do `docker-compose.yml`, como o desafio exige. Só os testes de unidade

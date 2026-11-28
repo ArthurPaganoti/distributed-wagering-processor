@@ -275,8 +275,9 @@ Detalhes: [docs/architecture/queue-consumer.md](docs/architecture/queue-consumer
 ## Publisher da outbox
 
 O publisher roda dentro de cada worker e manda os eventos da outbox para a `wagering-events.fifo`.
-Cada rodada reserva até 10 eventos vencidos com `FOR UPDATE SKIP LOCKED` e um lease de 30 segundos
-no `next_attempt_at`. A reserva termina na hora, e o envio acontece fora de qualquer transação SQL.
+Cada rodada reserva até 100 eventos vencidos com `FOR UPDATE SKIP LOCKED` e um lease de 30 segundos
+no `next_attempt_at`. A reserva termina na hora, e o envio, em lotes de 10 mandados juntos, acontece
+fora de qualquer transação SQL.
 Por isso, vários publishers rodam juntos sem pegar o mesmo evento e sem segurar o banco durante a
 chamada à fila.
 
@@ -380,3 +381,19 @@ mortos com `kill -9` e com SIGTERM no meio da carga e o Postgres parado e de vol
 as invariantes direto no banco.
 
 Detalhes: [docs/architecture/testing.md](docs/architecture/testing.md)
+
+## Teste de carga
+
+O `bun run test:load` sobe três APIs e três workers e mede vazão e latência em quatro fases: wallets
+distribuídas, uma wallet só, metade de replays e 2000 mensagens pela fila. Ele também conta as
+conexões esperando lock, mede o atraso da outbox e, no fim, reconcilia cada wallet e confere as
+invariantes no banco.
+
+Nesta máquina, com tudo junto, foram cerca de 340 requisições por segundo com p95 de 190 ms nas
+wallets distribuídas, e 115 com p95 de 540 ms numa wallet só, que é o preço do lock pessimista. Não
+houve erro, `409`, `503` ou invariante quebrada. A fila e a outbox são limitadas pelo MiniStack, que
+fica dez vezes mais lento com a fila cheia. O teste mostrou o publisher atrás da carga, e passei a
+reservar 100 eventos por rodada, mandar os lotes de 10 em paralelo e gravar o resultado num
+`UPDATE` só.
+
+Detalhes: [docs/architecture/load-test.md](docs/architecture/load-test.md)

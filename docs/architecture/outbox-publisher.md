@@ -17,13 +17,15 @@ A API não publica. Ela só grava na outbox, e a resposta HTTP nunca espera a fi
 
 Cada rodada do `PublishOutboxMessagesUseCase` (`src/core/application/use-cases/`) faz:
 
-1. **Reserva.** Um `UPDATE` pega até 10 eventos pendentes e vencidos, os mais antigos primeiro,
+1. **Reserva.** Um `UPDATE` pega até 100 eventos pendentes e vencidos, os mais antigos primeiro,
    com `FOR UPDATE SKIP LOCKED`, e muda o `next_attempt_at` deles para o fim do lease (30
    segundos). O `UPDATE` é a própria transação SQL e termina na hora.
-2. **Envio.** Um `SendMessageBatch` manda os eventos para a fila, já fora de qualquer transação SQL.
-3. **Registro.** Os eventos aceitos ganham `published_at`. Os recusados, ou todos se a fila não
-   respondeu, ganham uma tentativa a mais e a próxima hora pelo backoff da `OutboxMessage`. O
-   motivo de cada recusa, ou o erro do envio, vai num aviso do log.
+2. **Envio.** Os eventos vão para a fila em lotes de 10, o máximo de um `SendMessageBatch`, todos
+   ao mesmo tempo e já fora de qualquer transação SQL.
+3. **Registro.** Os eventos aceitos ganham `published_at`. Os recusados, ou todos os de um lote que
+   a fila não respondeu, ganham uma tentativa a mais e a próxima hora pelo backoff da
+   `OutboxMessage`. O resultado da rodada inteira é gravado num único `UPDATE ... FROM (VALUES ...)`.
+   O motivo de cada recusa, ou o erro do envio, vai num aviso do log.
 
 Se a rodada achou eventos, a próxima começa na hora. Se não achou, o publisher espera 500 ms. Se a
 rodada falhar, por exemplo com o banco fora do ar, ele registra o erro, espera um segundo e tenta
@@ -51,7 +53,7 @@ reserva não soma tentativa: um publisher que morre não gasta as tentativas do 
 | Situação | O que acontece |
 |---|---|
 | A fila recusa alguns eventos do lote | Só esses ganham tentativa e nova hora; os aceitos ficam publicados |
-| A fila não responde ou não existe | Todos os eventos do lote ganham tentativa e nova hora |
+| A fila não responde ou não existe | Todos os eventos daquele lote de 10 ganham tentativa e nova hora; os lotes que foram aceitos ficam publicados |
 | O banco cai durante a rodada | A rodada falha, o publisher espera um segundo e tenta de novo |
 | O publisher morre depois de reservar | O lease vence e outro publisher pega os eventos |
 | O publisher morre depois de enviar e antes de marcar | O lease vence e outro publisher envia de novo |
@@ -105,10 +107,15 @@ consegue reescrever um evento que já saiu da transação que o criou.
 
 | Variável | Padrão | O que é |
 |---|---|---|
+| `OUTBOX_BATCH_SIZE` | `100` | Quantos eventos cada rodada reserva, de 1 a 1000 |
 | `OUTBOX_LEASE_SECONDS` | `30` | Quanto tempo um evento reservado fica longe dos outros publishers |
 | `OUTBOX_POLL_INTERVAL_MILLISECONDS` | `500` | Quanto tempo o publisher espera quando não acha nada |
 
-O tamanho do lote é 10, o máximo que o `SendMessageBatch` do SQS aceita.
+A rodada reservava 10 eventos, o máximo de um `SendMessageBatch`, e gravava um `UPDATE` por evento.
+O [teste de carga](load-test.md) mostrou o publisher atrás da carga, e passei a reservar 100, mandar
+os lotes de 10 em paralelo e gravar a rodada de uma vez. Sem a fila no caminho, a rodada foi de
+cerca de 750 para cerca de 2500 eventos por segundo. O lease de 30 segundos continua bem acima do
+envio de uma rodada, que leva dezenas de milissegundos.
 
 ## Onde cada peça fica
 

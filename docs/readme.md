@@ -35,6 +35,7 @@ Explicação detalhada de cada parte do projeto. O resumo das decisões fica no
 | [API HTTP](architecture/http-api.md) | As rotas, o status de cada situação, a validação, o cursor do ledger e o correlation id |
 | [Health checks e documentação da API](architecture/health-and-api-documentation.md) | `/health/live`, `/health/ready` e o Swagger |
 | [Testes](architecture/testing.md) | Testes de unidade, integração e end-to-end |
+| [Teste de carga](architecture/load-test.md) | A metodologia, os números desta máquina, o gargalo do MiniStack e o que mudou no publisher |
 
 ## API
 

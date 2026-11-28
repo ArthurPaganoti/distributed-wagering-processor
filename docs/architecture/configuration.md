@@ -35,7 +35,7 @@ e mostra mensagens de erro claras.
 - `SQS_MAXIMUM_RECEIVE_COUNT`, `SQS_RETRY_BASE_DELAY_SECONDS` e `SQS_WAIT_TIME_SECONDS` têm
   padrão (`5`, `1` e `20`), explicados em [consumidor da fila](queue-consumer.md#configuração). O
   `SQS_MAXIMUM_RECEIVE_COUNT` também é usado pelo compose na DLQ, então os dois ficam iguais.
-- `OUTBOX_LEASE_SECONDS` e `OUTBOX_POLL_INTERVAL_MILLISECONDS` têm padrão (`30` e `500`),
+- `OUTBOX_BATCH_SIZE`, `OUTBOX_LEASE_SECONDS` e `OUTBOX_POLL_INTERVAL_MILLISECONDS` têm padrão (`100`, `30` e `500`),
   explicados em [publisher da outbox](outbox-publisher.md#configuração).
 - `WORKER_PORT` tem padrão `3001`. É a porta em que o worker expõe `/metrics` e os health checks
   (veja [observabilidade](observability.md#o-worker-com-http)).
