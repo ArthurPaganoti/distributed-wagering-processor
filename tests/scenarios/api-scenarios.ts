@@ -4705,6 +4705,47 @@ async function pendingReferenceScenarios(): Promise<void> {
   );
 
   await scenario(
+    'pendente: a BET que chega acorda o REFUND que só seria tentado daqui a uma hora, e ele é aplicado em segundos',
+    async () => {
+      const wallet = await openWallet('100.00');
+      const betId = unique('late-bet');
+      const refund = await submit(wallet, {
+        kind: 'REFUND',
+        amount: '10.00',
+        reference: betId,
+      });
+      const refundId = String(refund.body['transactionId']);
+
+      await database.unsafe(
+        "UPDATE wager_transactions SET next_reference_attempt_at = now() + interval '1 hour' WHERE id = $1::uuid AND status = 'PENDING_REFERENCE'",
+        [refundId],
+      );
+      await Bun.sleep(1_000);
+      equal(
+        (await transactionStatusOf(refund.externalTransactionId))['status'],
+        'PENDING_REFERENCE',
+        'o REFUND está esperando a hora marcada',
+      );
+
+      const arrivedAt = Date.now();
+
+      await submit(wallet, {
+        kind: 'BET',
+        amount: '10.00',
+        externalTransactionId: betId,
+      });
+      check(
+        await waitForStatus(refund.externalTransactionId, 'PROCESSED', 10_000),
+        'aplicado sem esperar a hora marcada',
+      );
+      console.log(
+        `         o REFUND foi aplicado ${String(Date.now() - arrivedAt)} ms depois da BET`,
+      );
+      equal(await balanceOf(wallet), '100.00', 'saldo');
+    },
+  );
+
+  await scenario(
     'pendente: WIN, LOSS e ROLLBACK que chegam antes da referência são aplicados quando ela chega',
     async () => {
       const wallet = await openWallet('100.00');

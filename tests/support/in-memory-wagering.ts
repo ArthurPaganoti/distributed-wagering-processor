@@ -298,6 +298,32 @@ export class InMemoryWagerTransactionRepository extends WagerTransactionReposito
     );
   }
 
+  makeWaitingReferencesDue(reference: WagerTransaction): Promise<void> {
+    const waiting = this.store
+      .transactions()
+      .filter(
+        (transaction) =>
+          transaction.status === WagerTransactionStatus.PendingReference &&
+          transaction.providerId === reference.providerId &&
+          transaction.referenceExternalTransactionId ===
+            reference.externalTransactionId,
+      );
+
+    for (const transaction of waiting) {
+      const transactions = this.store.contents.transactions;
+      const state = transactions.get(transaction.id);
+
+      if (state !== undefined) {
+        transactions.set(transaction.id, {
+          ...state,
+          nextReferenceAttemptAt: undefined,
+        });
+      }
+    }
+
+    return Promise.resolve();
+  }
+
   hasProcessedReversal(referenceTransactionId: string): Promise<boolean> {
     return Promise.resolve(
       this.store

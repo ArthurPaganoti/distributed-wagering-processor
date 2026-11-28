@@ -1,3 +1,4 @@
+import { SQL } from 'bun';
 import {
   afterAll,
   beforeAll,
@@ -21,6 +22,7 @@ import { RejectionCode } from '../../../src/modules/wagering/domain/failure-code
 import { WagerTransactionKind } from '../../../src/modules/wagering/domain/wager-transaction-kind.js';
 import { WagerTransactionStatus } from '../../../src/modules/wagering/domain/wager-transaction-status.js';
 import type { Wallet } from '../../../src/modules/wallet/domain/wallet.js';
+import { testEnvironment } from '../../support/test-environment.js';
 import {
   brl,
   WageringTestApplication,
@@ -28,6 +30,7 @@ import {
 
 const longLeaseMilliseconds = 60_000;
 const shortLeaseMilliseconds = 300;
+const lockFreeSubmissionMilliseconds = 2_000;
 
 let application: WageringTestApplication;
 let store: MikroOrmPendingReferenceStore;
@@ -246,6 +249,108 @@ describe('Pending reference retry against PostgreSQL', () => {
       expect(claimed.map((entry) => entry.transactionId)).toEqual([
         first.transactionId,
       ]);
+    });
+  });
+
+  describe('waking', () => {
+    async function scheduleInAnHour(transactionId: string): Promise<void> {
+      await application.inspector.query(
+        "UPDATE wager_transactions SET next_reference_attempt_at = now() + interval '1 hour' WHERE id = $1::uuid",
+        [transactionId],
+      );
+    }
+
+    it('applies a pending reference right away when its bet arrives, instead of waiting for the schedule', async () => {
+      const wallet = await application.openWalletWith('100.00');
+      const betId = `bet-${crypto.randomUUID()}`;
+      const refund = await waitingRefund(wallet, betId);
+
+      await scheduleInAnHour(refund.transactionId);
+
+      const beforeTheBet = await retry().execute();
+
+      await submit(wallet, WagerTransactionKind.Bet, betId);
+
+      const afterTheBet = await retry().execute();
+
+      expect(beforeTheBet.claimed).toBe(0);
+      expect(afterTheBet).toMatchObject({ claimed: 1, processed: 1 });
+      expect((await statusOf(refund.transactionId)).status).toBe(
+        WagerTransactionStatus.Processed,
+      );
+    });
+
+    it('wakes only the pending references of the same provider that wait for that transaction', async () => {
+      const wallet = await application.openWalletWith('100.00');
+      const betId = `bet-${crypto.randomUUID()}`;
+      const waitingForIt = await waitingRefund(wallet, betId);
+      const waitingForAnother = await waitingRefund(
+        wallet,
+        `bet-${crypto.randomUUID()}`,
+      );
+      const otherProvider = await application.submitWagerTransaction.execute(
+        application.command(wallet, {
+          providerId: 'provider-b',
+          kind: WagerTransactionKind.Refund,
+          referenceExternalTransactionId: betId,
+        }),
+      );
+
+      for (const pending of [waitingForIt, waitingForAnother, otherProvider]) {
+        await scheduleInAnHour(pending.transactionId);
+      }
+
+      await submit(wallet, WagerTransactionKind.Bet, betId);
+
+      expect(
+        (await statusOf(waitingForIt.transactionId)).nextReferenceAttemptAt,
+      ).toBeNull();
+      expect(
+        (await statusOf(waitingForAnother.transactionId))
+          .nextReferenceAttemptAt,
+      ).not.toBeNull();
+      expect(
+        (await statusOf(otherProvider.transactionId)).nextReferenceAttemptAt,
+      ).not.toBeNull();
+    });
+
+    it('skips without waiting a pending reference that someone else holds', async () => {
+      const wallet = await application.openWalletWith('100.00');
+      const betId = `bet-${crypto.randomUUID()}`;
+      const refund = await waitingRefund(wallet, betId);
+
+      await scheduleInAnHour(refund.transactionId);
+
+      const holder = new SQL({
+        hostname: testEnvironment.POSTGRES_HOST,
+        port: Number(testEnvironment.POSTGRES_PORT),
+        username: testEnvironment.POSTGRES_USER,
+        password: testEnvironment.POSTGRES_PASSWORD,
+        database: testEnvironment.POSTGRES_DB,
+      });
+
+      try {
+        await holder.begin(async (transaction) => {
+          await transaction.unsafe(
+            'SELECT id FROM wager_transactions WHERE id = $1::uuid FOR UPDATE',
+            [refund.transactionId],
+          );
+
+          const startedAt = Date.now();
+          const bet = await submit(wallet, WagerTransactionKind.Bet, betId);
+
+          expect(bet.status).toBe(WagerTransactionStatus.Processed);
+          expect(Date.now() - startedAt).toBeLessThan(
+            lockFreeSubmissionMilliseconds,
+          );
+        });
+      } finally {
+        await holder.close();
+      }
+
+      expect(
+        (await statusOf(refund.transactionId)).nextReferenceAttemptAt,
+      ).not.toBeNull();
     });
   });
 

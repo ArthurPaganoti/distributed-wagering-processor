@@ -61,6 +61,10 @@ export class RecordWagerTransactionFailureUseCase {
         return FailureRecording.TransactionAlreadyExists;
       }
 
+      await repositories.wagerTransactions.makeWaitingReferencesDue(
+        transaction,
+      );
+
       return FailureRecording.Recorded;
     });
   }

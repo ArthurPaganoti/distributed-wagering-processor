@@ -210,7 +210,7 @@ export class RetryPendingReferencesUseCase {
       return PendingReferenceRetryOutcome.StillWaiting;
     }
 
-    await this.recordRejectedEvent(transaction, repositories, attemptedAt);
+    await this.finishRejection(transaction, repositories, attemptedAt);
 
     return PendingReferenceRetryOutcome.Rejected;
   }
@@ -223,12 +223,12 @@ export class RetryPendingReferencesUseCase {
     transaction.reject(RejectionCode.AmountOutOfRange, wallet.balance);
 
     await repositories.wagerTransactions.update(transaction);
-    await this.recordRejectedEvent(transaction, repositories, this.clock.now());
+    await this.finishRejection(transaction, repositories, this.clock.now());
 
     return PendingReferenceRetryOutcome.Rejected;
   }
 
-  private async recordRejectedEvent(
+  private async finishRejection(
     transaction: WagerTransaction,
     repositories: WageringRepositories,
     occurredAt: Date,
@@ -244,5 +244,6 @@ export class RetryPendingReferencesUseCase {
     );
 
     await repositories.outbox.add([OutboxMessage.enqueue(rejected)]);
+    await repositories.wagerTransactions.makeWaitingReferencesDue(transaction);
   }
 }

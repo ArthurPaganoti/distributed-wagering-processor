@@ -21,6 +21,8 @@ export abstract class WagerTransactionRepositoryPort {
     externalTransactionId: string,
   ): Promise<WagerTransaction | undefined>;
 
+  abstract makeWaitingReferencesDue(reference: WagerTransaction): Promise<void>;
+
   abstract hasProcessedReversal(
     referenceTransactionId: string,
   ): Promise<boolean>;

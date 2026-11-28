@@ -14,6 +14,19 @@ import { WagerTransactionRecord } from '../records/wager-transaction.record.js';
 
 const externalTransactionConstraint = 'wager_transactions_external_id_unique';
 
+const makeWaitingReferencesDueSql = `
+  UPDATE wager_transactions
+  SET next_reference_attempt_at = NULL
+  WHERE id IN (
+    SELECT id FROM wager_transactions
+    WHERE provider_id = ?
+      AND reference_external_transaction_id = ?
+      AND status = 'PENDING_REFERENCE'
+      AND next_reference_attempt_at IS NOT NULL
+    FOR UPDATE SKIP LOCKED
+  )
+`;
+
 export class MikroOrmWagerTransactionRepository extends WagerTransactionRepositoryPort {
   constructor(private readonly entityManager: EntityManager) {
     super();
@@ -65,6 +78,13 @@ export class MikroOrmWagerTransactionRepository extends WagerTransactionReposito
     externalTransactionId: string,
   ): Promise<WagerTransaction | undefined> {
     return this.findOne({ providerId, externalTransactionId });
+  }
+
+  async makeWaitingReferencesDue(reference: WagerTransaction): Promise<void> {
+    await this.entityManager.execute(makeWaitingReferencesDueSql, [
+      reference.providerId,
+      reference.externalTransactionId,
+    ]);
   }
 
   async hasProcessedReversal(referenceTransactionId: string): Promise<boolean> {

@@ -533,4 +533,92 @@ describe('WagerTransactionProcessor', () => {
       expect(balance()).toBe('100.00 BRL');
     });
   });
+
+  describe('waking the transactions that wait for it', () => {
+    const scheduledAttempt = new Date('2026-11-28T11:00:00.000Z');
+
+    function scheduleNextAttempt(transactionId: string): void {
+      const transactions = store.contents.transactions;
+      const state = transactions.get(transactionId);
+
+      if (state === undefined) {
+        throw new Error('missing fixture');
+      }
+
+      transactions.set(transactionId, {
+        ...state,
+        nextReferenceAttemptAt: scheduledAttempt,
+      });
+    }
+
+    it('makes the waiting transactions due once the reference finishes', async () => {
+      const refund = await submit(WagerTransactionKind.Refund, {
+        referenceExternalTransactionId: 'late-bet',
+      });
+
+      scheduleNextAttempt(refund.id);
+      await submit(WagerTransactionKind.Bet, {
+        externalTransactionId: 'late-bet',
+      });
+
+      expect(
+        store.transaction(refund.id)?.nextReferenceAttemptAt,
+      ).toBeUndefined();
+    });
+
+    it('also wakes them when the reference is rejected', async () => {
+      const refund = await submit(WagerTransactionKind.Refund, {
+        referenceExternalTransactionId: 'late-bet',
+      });
+
+      scheduleNextAttempt(refund.id);
+      await submit(WagerTransactionKind.Bet, {
+        externalTransactionId: 'late-bet',
+        money: brl('500.00'),
+      });
+
+      expect(
+        store.transaction(refund.id)?.nextReferenceAttemptAt,
+      ).toBeUndefined();
+    });
+
+    it('wakes nobody while the reference itself is still waiting', async () => {
+      const rollback = await submit(WagerTransactionKind.Rollback, {
+        referenceExternalTransactionId: 'waiting-refund',
+      });
+
+      scheduleNextAttempt(rollback.id);
+      await submit(WagerTransactionKind.Refund, {
+        externalTransactionId: 'waiting-refund',
+        referenceExternalTransactionId: 'missing-bet',
+      });
+
+      expect(store.transaction(rollback.id)?.nextReferenceAttemptAt).toEqual(
+        scheduledAttempt,
+      );
+    });
+
+    it('leaves alone the transactions of another provider and those waiting for something else', async () => {
+      const otherProvider = await submit(WagerTransactionKind.Refund, {
+        providerId: 'provider-b',
+        referenceExternalTransactionId: 'late-bet',
+      });
+      const otherReference = await submit(WagerTransactionKind.Refund, {
+        referenceExternalTransactionId: 'another-bet',
+      });
+
+      scheduleNextAttempt(otherProvider.id);
+      scheduleNextAttempt(otherReference.id);
+      await submit(WagerTransactionKind.Bet, {
+        externalTransactionId: 'late-bet',
+      });
+
+      expect(
+        store.transaction(otherProvider.id)?.nextReferenceAttemptAt,
+      ).toEqual(scheduledAttempt);
+      expect(
+        store.transaction(otherReference.id)?.nextReferenceAttemptAt,
+      ).toEqual(scheduledAttempt);
+    });
+  });
 });

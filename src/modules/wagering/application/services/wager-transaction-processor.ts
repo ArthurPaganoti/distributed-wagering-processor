@@ -65,6 +65,12 @@ export class WagerTransactionProcessor {
     const outboxMessages = events.map((event) => OutboxMessage.enqueue(event));
 
     await repositories.outbox.add(outboxMessages);
+
+    if (transaction.isTerminal()) {
+      await repositories.wagerTransactions.makeWaitingReferencesDue(
+        transaction,
+      );
+    }
   }
 
   private async decide(

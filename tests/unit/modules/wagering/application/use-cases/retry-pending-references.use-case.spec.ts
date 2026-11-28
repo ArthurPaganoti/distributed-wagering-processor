@@ -362,6 +362,52 @@ describe('RetryPendingReferencesUseCase', () => {
     );
   });
 
+  it('wakes the transactions that wait for one rejected after its attempts', async () => {
+    const refund = await submit(WagerTransactionKind.Refund, {
+      externalTransactionId: 'waiting-refund',
+      referenceExternalTransactionId: 'missing-bet',
+    });
+    const rollback = await submit(WagerTransactionKind.Rollback, {
+      referenceExternalTransactionId: 'waiting-refund',
+    });
+    const onlyTheRefund = new StoredPendingReferences(store);
+
+    onlyTheRefund.claimDue = () =>
+      Promise.resolve([{ transactionId: refund.id, walletId: 'wallet-1' }]);
+
+    const retryOnlyTheRefund = new RetryPendingReferencesUseCase(
+      onlyTheRefund,
+      unitOfWork,
+      processor,
+      clock,
+      new SequentialIdentifierGenerator('retry'),
+      settings,
+    );
+
+    clock.set(retriedAt);
+
+    for (
+      let attempt = 0;
+      attempt < settings.policy.maximumAttempts;
+      attempt += 1
+    ) {
+      const transactions = store.contents.transactions;
+      const waitingRollback = transactions.get(rollback.id);
+
+      if (waitingRollback !== undefined) {
+        transactions.set(rollback.id, {
+          ...waitingRollback,
+          nextReferenceAttemptAt: new Date('2026-11-28T11:00:00.000Z'),
+        });
+      }
+
+      await retryOnlyTheRefund.execute();
+    }
+
+    expect(stored(refund.id).failureCode).toBe(RejectionCode.ReferenceNotFound);
+    expect(stored(rollback.id).nextReferenceAttemptAt).toBeUndefined();
+  });
+
   it('rejects by the reference rules once the reference arrives with another amount', async () => {
     const refund = await submit(WagerTransactionKind.Refund, {
       referenceExternalTransactionId: 'late-bet',

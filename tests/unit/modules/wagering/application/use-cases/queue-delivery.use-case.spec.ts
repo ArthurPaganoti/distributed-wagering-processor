@@ -209,6 +209,35 @@ describe('RecordWagerTransactionFailureUseCase', () => {
     expect(store.wallet('wallet-1')?.balance.equals(brl('100.00'))).toBe(true);
   });
 
+  it('makes the transactions that wait for the failed one due', async () => {
+    const refund = await submit.execute(
+      command({
+        idempotencyKey: 'provider-a:refund-1',
+        externalTransactionId: 'refund-1',
+        kind: WagerTransactionKind.Refund,
+        referenceExternalTransactionId: 'transaction-1',
+        delivery: undefined,
+      }),
+    );
+    const transactions = store.contents.transactions;
+    const waiting = transactions.get(refund.transactionId);
+
+    if (waiting === undefined) {
+      throw new Error('missing fixture');
+    }
+
+    transactions.set(refund.transactionId, {
+      ...waiting,
+      nextReferenceAttemptAt: new Date('2026-11-28T11:00:00.000Z'),
+    });
+
+    await recordFailure.execute(command());
+
+    expect(
+      store.transaction(refund.transactionId)?.nextReferenceAttemptAt,
+    ).toBeUndefined();
+  });
+
   it('makes a later submission of the same message a redelivery of the failure', async () => {
     await recordFailure.execute(command());
 
