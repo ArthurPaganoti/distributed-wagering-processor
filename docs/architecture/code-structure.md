@@ -32,6 +32,7 @@ infrastructure/
   database/
   health/
   messaging/
+  system/
 tests/
   unit/
   integration/
@@ -46,7 +47,8 @@ O código de `src/` é organizado por assunto de negócio:
   (transações de aposta) e `health/` (health checks). Cada módulo tem as suas camadas: domínio,
   casos de uso e entrada HTTP.
 - **`core/`** tem o que é compartilhado por todos os módulos: o `Money`, a base dos eventos de
-  integração, os erros comuns, a porta e o guard da autenticação e a configuração do Swagger.
+  integração, a mensagem da outbox, os erros comuns, as portas compartilhadas (autenticação,
+  relógio, gerador de ids e outbox), o guard da autenticação e a configuração do Swagger.
 
 A regra que vale é a das dependências:
 
@@ -71,10 +73,18 @@ O custo é pequeno: o build compila as duas pastas (`tsconfig.build.json`) e os 
 permitido, e só o módulo raiz e os pontos de entrada (`main.ts` e `export-openapi.ts`) fazem
 isso, para montar a aplicação.
 
-As pastas vão aparecendo conforme o código delas é escrito. Hoje já existem o `core/` (`Money`, a base
-dos eventos de integração, erros de domínio, autenticação e Swagger), o módulo `health/` e o
-domínio de `wallet/` (`Wallet`, `WalletLedgerEntry` e o evento `WalletBalanceChanged`) e de
-`wagering/` (`WagerTransaction` e os seus três eventos).
+As pastas vão aparecendo conforme o código delas é escrito. Hoje já existem:
+
+- o `core/`, com o `Money`, a base dos eventos de integração, a `OutboxMessage`, os erros de
+  domínio e de aplicação, as portas compartilhadas, a autenticação e o Swagger;
+- o módulo `health/`;
+- `wallet/`, com o domínio (`Wallet`, `WalletLedgerEntry` e o evento `WalletBalanceChanged`) e, na
+  aplicação, a porta do repositório e os erros;
+- `wagering/`, com o domínio (`WagerTransaction` e os seus três eventos) e, na aplicação, as portas,
+  o `WagerTransactionProcessor` e os casos de uso de submissão e de abertura da wallet.
+
+A abertura da wallet fica em `wagering/`, e não em `wallet/`, porque ela cria a transação interna
+`OPENING`, que é do contexto de apostas.
 
 Dentro de cada pasta de `infrastructure/`, o arquivo `*.module.ts` fica na raiz da pasta, e o
 resto vai para subpastas conforme cresce: os erros em `errors/` e cada parte em uma pasta
@@ -82,8 +92,9 @@ própria. Por exemplo, a configuração tem `application/`, `database/` e `aws/`
 pasta cheia de arquivos soltos.
 
 `infrastructure/configuration/database/` e `infrastructure/database/` são coisas diferentes: a
-primeira só lê as variáveis do Postgres; a segunda é o banco em si, com o MikroORM, as migrations
-e, depois, os repositórios.
+primeira só lê as variáveis do Postgres; a segunda é o banco em si, com o MikroORM, as migrations,
+os records, os mappers, os repositórios e a unidade de trabalho. `infrastructure/system/` tem o
+relógio e o gerador de ids.
 
 Algumas escolhas de nome:
 
@@ -92,8 +103,11 @@ Algumas escolhas de nome:
 
 - **`presentation/`, e não `interface/`.** É o nome clássico dessa camada no DDD e não confunde
   com `interface` do TypeScript.
-- **`database/`** para tudo que é banco: configuração do MikroORM, migrations e, depois, os
-  repositórios. O módulo do NestJS correspondente é o `DatabaseModule`.
+- **`database/`** para tudo que é banco: configuração do MikroORM, migrations e repositórios. O
+  módulo do NestJS correspondente é o `DatabaseModule`.
+- **Records, e não entities.** As classes que o MikroORM mapeia se chamam `WalletRecord`,
+  `WagerTransactionRecord` e assim por diante, para não confundir com as entidades do domínio. A
+  explicação está em [persistência](persistence.md).
 - **`RootModule`, e não `ApplicationModule`.** Assim o módulo raiz não se confunde com a pasta
   `application/`, que é a camada dos casos de uso.
 - **`tests/`** guarda todos os testes, separados por tipo. Em `tests/unit/`, cada teste fica no

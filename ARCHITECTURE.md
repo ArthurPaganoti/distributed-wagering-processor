@@ -63,8 +63,8 @@ duas casas, negativos e moedas fora do padrão ISO-4217. O `Money` é imutável 
 entre moedas diferentes e resultados acima de 18 dígitos inteiros, o limite do banco.
 
 No banco, valor e moeda ficam em colunas separadas, como o desafio permite: o valor em
-`NUMERIC(20,2)`, que é decimal exato, e a moeda em `CHAR(3)`. Na leitura, o valor volta como string
-e vira `Money` de novo, sem passar por `number` em nenhum momento.
+`NUMERIC(20,2)`, que é decimal exato, e a moeda em `CHAR(3)`. O MikroORM lê e grava essa coluna como
+texto, e na leitura o valor vira `Money` de novo, sem passar por `number` em nenhum momento.
 
 Detalhes: [docs/architecture/money.md](docs/architecture/money.md)
 
@@ -83,7 +83,7 @@ mudar e é congelado. Ele guarda a versão da wallet depois do movimento, que no
 `UNIQUE` para barrar lost update mesmo que o lock falhe.
 
 A wallet só conhece `InsufficientFundsError`. Quem transforma isso em `INSUFFICIENT_FUNDS` (aposta)
-ou `REVERSAL_WOULD_OVERDRAW` (reversão) é o caso de uso de apostas, para que `wallet/` não conheça
+ou `REVERSAL_WOULD_OVERDRAW` (reversão) é o processador de apostas, para que `wallet/` não conheça
 `wagering/`.
 
 A regra de no máximo uma wallet por jogador e moeda fica no banco, com um `UNIQUE (player_id,
@@ -129,8 +129,9 @@ Os quatro eventos são `WalletBalanceChanged` (no contexto da wallet), `WagerTra
 `null`.
 
 Cada factory confere a origem: só sai evento de processada de uma transação `PROCESSED`, e o
-`WalletBalanceChanged` só sai do lançamento mais recente da wallet. A entrega, que chega com a
-outbox, vai ser "pelo menos uma vez", e o consumidor descarta duplicatas pelo `eventId`.
+`WalletBalanceChanged` só sai do lançamento mais recente da wallet. Cada evento vira uma
+`OutboxMessage`, gravada na mesma transação SQL da alteração. A publicação, que chega com o
+publisher, vai ser "pelo menos uma vez", e o consumidor descarta duplicatas pelo `eventId`.
 
 Detalhes: [docs/architecture/integration-events.md](docs/architecture/integration-events.md)
 
@@ -149,7 +150,8 @@ Detalhes: [docs/architecture/configuration.md](docs/architecture/configuration.m
 ## Banco de dados e migrations
 
 O ORM é o **MikroORM** 7, o preferido do desafio, por trazer transações explícitas, lock
-pessimista e Unit of Work.
+pessimista e Unit of Work. Uso dele as transações, o lock e o mapeamento, mas escrevo com comandos
+explícitos, porque as triggers do banco dependem da ordem deles.
 
 As migrations são escritas em SQL, porque as garantias do desafio precisam estar no banco, com
 constraints e triggers. Toda migration é reversível, o arquivo nasce com data e hora no nome (como
@@ -178,6 +180,56 @@ Cada garantia tem um teste de integração que tenta quebrá-la no Postgres de v
 
 Detalhes: [docs/architecture/database-schema.md](docs/architecture/database-schema.md)
 
+## Persistência
+
+O MikroORM não mapeia as classes do domínio. Ele mapeia records, que são só o formato de cada
+linha, e os mappers fazem a ponte: na ida, o objeto vira linha; na volta, a linha vira objeto pelo
+`rehydrate`. Assim o domínio continua sem nenhum import de banco.
+
+O `Money` vira duas colunas: o valor como texto com duas casas, num `NUMERIC(20,2)`, e a moeda. O
+record declara o decimal no modo texto, então o valor nunca passa por `number`.
+
+Cada repositório implementa uma porta da aplicação e tem poucos métodos, cada um com um SQL claro. Só
+dois erros do banco viram erro de negócio, pelo nome da constraint: a wallet duplicada e o id
+externo repetido com outra chave. Os casos de uso recebem uma unidade de trabalho, que abre a
+transação SQL, entrega os repositórios ligados a ela e desfaz tudo se algo falhar, inclusive as
+triggers adiadas do `COMMIT`.
+
+Os ids são UUID versão 7, que começam pela hora e deixam os índices mais compactos. Ids e relógio
+vêm de portas, para o domínio e os testes serem previsíveis.
+
+Detalhes: [docs/architecture/persistence.md](docs/architecture/persistence.md)
+
+## Submissão de transação e concorrência
+
+O `SubmitWagerTransactionUseCase` é o caso de uso único para a API e para a fila. Tudo acontece numa
+transação SQL só: trava a wallet com `SELECT ... FOR UPDATE`, faz o claim da idempotency key com
+`INSERT ... ON CONFLICT DO NOTHING`, aplica as regras, grava o saldo, o lançamento, o resultado e os
+eventos da outbox, e faz o `COMMIT`. Ou tudo entra, ou nada entra.
+
+A wallet é travada antes do claim, e não depois. A chave estrangeira da transação para a wallet pega
+um lock fraco na wallet, e duas apostas que inserem antes de travar ficam esperando uma pela outra.
+Testei no Postgres, e ele derruba uma das duas com deadlock.
+
+A mesma chave com o mesmo hash devolve o resultado gravado, com o saldo daquele momento e
+`idempotentReplay: true`. Com outro hash, é conflito. Pedidos simultâneos com a mesma chave esperam
+o primeiro no `UNIQUE` do banco, então 50 envios iguais ao mesmo tempo geram um débito só.
+
+As regras são conferidas com a wallet travada: dono da wallet, moeda, referência, reversão única e
+saldo. Cada falha vira uma rejeição gravada, com código estável. A wallet que não existe não vira
+transação, porque a chave estrangeira exige a wallet.
+
+A estratégia de concorrência é lock pessimista por wallet, nunca global. Escolhi esse lock, e não o
+otimista com retry, porque a wallet é justamente o ponto de disputa: numa wallet muito usada, o
+otimista perderia muitas tentativas. Por baixo do lock ficam outras barreiras: o `UPDATE`
+condicionado à versão anterior, o `UNIQUE` da versão no ledger, a cadeia do ledger, o saldo nunca
+negativo e as triggers adiadas. O custo é que uma mesma wallet processa uma operação por vez.
+
+A abertura da wallet grava junto a transação `OPENING`, o lançamento e os eventos. Ela fica no
+contexto de apostas, porque cria uma `WagerTransaction`.
+
+Detalhes: [docs/architecture/wager-submission.md](docs/architecture/wager-submission.md)
+
 ## Health checks e documentação da API
 
 `GET /health/live` diz se o processo está de pé, sem consultar nada externo. `GET /health/ready`
@@ -194,9 +246,15 @@ Detalhes: [docs/architecture/health-and-api-documentation.md](docs/architecture/
 
 ## Testes
 
-Três grupos: unidade, integração e end-to-end. Nada de banco ou fila é substituído por mock; os
-testes de integração e end-to-end usam o Postgres e o MiniStack de verdade. Os testes rodam num
+Três grupos: unidade, integração e end-to-end. Nos testes de integração e end-to-end, nada de banco
+ou fila é substituído por mock: eles usam o Postgres e o MiniStack de verdade. Os testes rodam num
 banco separado, o `wagering_test`, para nunca mexer nos dados de desenvolvimento. Cada garantia do
 schema tem um teste que tenta quebrá-la, dentro de uma transação desfeita no final.
+
+Os casos de uso têm testes de unidade com repositórios em memória, para cobrir cada regra e cada
+erro, e os mesmos fluxos rodam de novo no Postgres. Os testes de concorrência usam paralelismo real,
+com uma conexão por chamada: as duas apostas de `80.00` sobre `100.00`, a mesma aposta 50 vezes,
+wallets diferentes em paralelo e dois estornos juntos. Todos terminam conferindo que o saldo é igual
+ao reconstruído pelo ledger.
 
 Detalhes: [docs/architecture/testing.md](docs/architecture/testing.md)

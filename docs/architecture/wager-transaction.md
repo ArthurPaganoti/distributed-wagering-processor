@@ -41,8 +41,8 @@ testar.
 
 Uma transação em estado terminal nunca muda. Tentar mudar lança `InvalidTransactionStateError`,
 porque isso é erro de programação, e não um caminho de negócio. A verificação acontece antes de
-qualquer alteração, então nada muda quando a transição é recusada. No banco, uma trigger vai
-garantir a mesma regra.
+qualquer alteração, então nada muda quando a transição é recusada. No banco, uma trigger garante a
+mesma regra.
 
 | Método | O que faz |
 |---|---|
@@ -108,11 +108,14 @@ sobre ela, nem o tipo.
 
 Dois casos ficam fora do domínio, porque dependem de consultar o banco:
 
-- **Referência inexistente:** o caso de uso vai marcar a transação como `PENDING_REFERENCE`, e o
+- **Referência inexistente:** o caso de uso marca a transação como `PENDING_REFERENCE`, e o
   worker vai tentar de novo. Esgotadas as tentativas, ela vai ser rejeitada com
   `REFERENCE_NOT_FOUND`.
-- **Referência já revertida:** o índice único `wager_transactions_single_reversal` já impede a
-  segunda reversão no banco. O caso de uso vai transformar esse erro em `ALREADY_REVERSED`.
+- **Referência já revertida:** o caso de uso pergunta ao banco, com a wallet travada, e rejeita com
+  `ALREADY_REVERSED`. O índice único `wager_transactions_single_reversal` continua como última
+  barreira.
+
+Os detalhes estão em [submissão de transação](wager-submission.md).
 
 ## Códigos de falha
 
@@ -130,14 +133,17 @@ erro.
 | `ALREADY_REVERSED` | A referência já foi revertida | Desiste; a reversão já aconteceu |
 | `AMOUNT_MISMATCH` | Reversão com valor diferente da referência | Corrige o payload |
 | `CURRENCY_MISMATCH` | Moeda diferente da wallet ou da referência | Corrige o payload |
+| `WALLET_OWNER_MISMATCH` | A wallet é de outro jogador | Corrige o payload |
 | `PROCESSING_FAILED` | Erro permanente de infraestrutura (`FAILED`) | Fala com o suporte |
 
 Os códigos de negócio (`RejectionCode`) e o de infraestrutura (`InfrastructureFailureCode`) são
 tipos separados. O `reject` só aceita os de negócio, e o `fail` só aceita o de infraestrutura, então
 o compilador não deixa misturar.
 
-A taxonomia vai crescer quando o caso de uso de submissão chegar, por exemplo com o caso de a wallet
-não existir ou não ser do jogador.
+A wallet de outro jogador é uma rejeição gravada, com `WALLET_OWNER_MISMATCH`. Já a wallet que não
+existe não vira transação, porque a chave estrangeira exige a wallet: o caso de uso responde
+`WALLET_NOT_FOUND`. Essa e as outras respostas que não viram transação estão em
+[submissão de transação](wager-submission.md#o-que-não-vira-transação-gravada).
 
 ## Resultado guardado para o replay
 
@@ -159,9 +165,12 @@ vira o `payloadHash`. As regras são:
   mesmo valor deem o mesmo hash;
 - uma referência ausente vai como `null`, para que o formato nunca mude.
 
-O hash em si é um SHA-256 desse texto. Ele é calculado na camada de aplicação, porque usa o
-`crypto` da plataforma, e o domínio não importa nada de fora. A transação só compara hashes, no
-`matchesPayload`.
+O hash em si é o SHA-256 desse texto, em hexadecimal minúsculo. Ele é calculado pelo
+`hashWagerTransactionPayload`, na camada de aplicação, porque usa o `crypto` da plataforma, e o
+domínio não importa nada de fora. A transação só compara hashes, no `matchesPayload`.
+
+A abertura da wallet também tem hash. Os campos dela são montados pelo `describeOpeningPayload`, a
+mesma função que o `createOpening` usa, então o hash e a transação nunca divergem.
 
 ## Interpretações que adotei
 
@@ -196,7 +205,5 @@ A tabela `wager_transactions` já existe, com os `UNIQUE` de idempotência e de 
 `CHECK` dos tipos, estados e códigos e a trigger que impede mudar uma transação terminal. Ela está
 explicada em [schema do banco](database-schema.md).
 
-Chegam com o caso de uso de submissão:
-
-- o cálculo do SHA-256;
-- o worker de `PENDING_REFERENCE`, com o limite de tentativas.
+O caso de uso que aplica a transação está em [submissão de transação](wager-submission.md). O
+worker de `PENDING_REFERENCE`, com o limite de tentativas, chega num passo próprio.

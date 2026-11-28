@@ -7,6 +7,10 @@ de fábrica o que o projeto mais precisa: transações explícitas, lock pessimi
 (`SELECT ... FOR UPDATE`) e o padrão Unit of Work, que junta todas as alterações e grava tudo de
 uma vez no commit.
 
+Na prática, uso dele as transações, o lock e o mapeamento das colunas, mas escrevo com comandos
+explícitos, porque as triggers do banco dependem da ordem dos comandos. O porquê está em
+[persistência](persistence.md#por-que-escrevo-com-operações-explícitas).
+
 Antes de seguir, testei se ele funciona bem com Bun, NestJS 12 e ESM. Funcionou, com dois
 detalhes:
 
@@ -47,7 +51,8 @@ Algumas regras:
 - **A aplicação não roda migrations ao subir.** Com três ou mais instâncias subindo juntas, todas
   tentariam migrar ao mesmo tempo. Migrar é um passo separado, feito antes de subir a aplicação.
 
-A primeira migration define o fuso do banco como UTC. As seguintes criam uma tabela cada, na ordem
-das chaves estrangeiras: `wallets`, `wager_transactions`, `wallet_ledger_entries`,
-`inbox_messages` e `outbox_messages`. O que cada tabela garante está em
+A primeira migration define o fuso do banco como UTC. As cinco seguintes criam uma tabela cada, na
+ordem das chaves estrangeiras: `wallets`, `wager_transactions`, `wallet_ledger_entries`,
+`inbox_messages` e `outbox_messages`. A última acrescenta o código de rejeição
+`WALLET_OWNER_MISMATCH` ao `CHECK` dos códigos. O que cada tabela garante está em
 [schema do banco](database-schema.md).

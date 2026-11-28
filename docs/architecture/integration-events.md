@@ -1,9 +1,9 @@
 # Eventos de integração
 
 Um evento de integração avisa o mundo de fora que algo aconteceu: uma transação foi processada,
-rejeitada ou ficou esperando a referência, ou o saldo de uma wallet mudou. Os eventos vão ser
-gravados na outbox na mesma transação SQL da alteração e publicados na fila
-`wagering-events.fifo` depois do commit.
+rejeitada ou ficou esperando a referência, ou o saldo de uma wallet mudou. Os eventos são gravados
+na outbox na mesma transação SQL da alteração e vão ser publicados na fila `wagering-events.fifo`
+depois do commit.
 
 ## O envelope
 
@@ -83,6 +83,25 @@ Cada factory confere a origem antes de criar o evento. Se a origem não servir, 
 Assim, não há como publicar "transação processada" para uma transação que foi rejeitada, nem um
 `WalletBalanceChanged` com um saldo antigo.
 
+## Na outbox
+
+Cada evento vira uma `OutboxMessage` (`src/core/domain/outbox/`), criada pelo `enqueue`. O id da
+mensagem é o `eventId`, e o `payload` é o envelope do `toJSON`, já como JSON simples.
+
+| Método | O que faz |
+|---|---|
+| `isPending` | Diz se a mensagem ainda não foi publicada |
+| `isDue` | Diz se ela está pendente e se a hora da próxima tentativa já chegou |
+| `markPublished` | Registra quando foi publicada |
+| `scheduleRetry` | Soma uma tentativa e agenda a próxima |
+
+O intervalo entre tentativas começa em um segundo e dobra a cada falha, até o máximo de cinco
+minutos. Publicar ou reagendar uma mensagem já publicada lança `OutboxMessageAlreadyPublishedError`
+(`OUTBOX_MESSAGE_ALREADY_PUBLISHED`).
+
+Que eventos cada resultado grava está em
+[submissão de transação](wager-submission.md#eventos).
+
 ## Entrega
 
 A publicação vai ser "pelo menos uma vez": se o processo morrer entre publicar e marcar como
@@ -92,6 +111,5 @@ dentro da janela de cinco minutos do SQS FIFO.
 
 ## O que vem depois
 
-A tabela `outbox_messages` já existe (veja [schema do banco](database-schema.md)). O
-`OutboxMessage` e o worker que publica os eventos com vários publishers ao mesmo tempo chegam junto
-com o caso de uso de submissão e com o worker.
+A tabela `outbox_messages` está em [schema do banco](database-schema.md). O worker que publica os
+eventos, com vários publishers ao mesmo tempo, chega num passo próprio.

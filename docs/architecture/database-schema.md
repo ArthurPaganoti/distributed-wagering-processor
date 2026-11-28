@@ -5,6 +5,8 @@ schema do banco, e não só no código. O domínio já confere tudo isso, mas é
 mesmo com várias instâncias rodando ao mesmo tempo e mesmo se algum código tiver um bug.
 
 São cinco tabelas, cada uma criada por uma migration própria em `infrastructure/database/migrations/`.
+Mudanças depois disso entram em migrations novas, como a que acrescentou o código
+`WALLET_OWNER_MISMATCH`.
 
 ## wallets
 
@@ -52,9 +54,10 @@ Guarda o que o provedor mandou, o estado da transação e o resultado para o rep
 | Uma transação processada que mexe no saldo tem lançamento, e as outras não têm | Trigger adiada `wager_transactions_match_ledger` |
 | Transações nunca são apagadas | Triggers que recusam `DELETE` e `TRUNCATE` |
 
-O índice da reversão única é a última barreira contra crédito duplo. Se dois estornos da mesma
-aposta chegarem juntos, só o primeiro consegue gravar `PROCESSED`. O segundo recebe um erro de
-unicidade, e o caso de uso vai transformar esse erro em `ALREADY_REVERSED`.
+O índice da reversão única é a última barreira contra crédito duplo. O caso de uso já pergunta ao
+banco, com a wallet travada, se a referência foi revertida, e rejeita com `ALREADY_REVERSED`. Se
+algum dia o código errar, só o primeiro estorno consegue gravar `PROCESSED`, e o segundo recebe um
+erro de unicidade.
 
 Também há um índice para o worker achar as transações em `PENDING_REFERENCE` e outro para listar
 as transações de uma wallet.
@@ -133,8 +136,8 @@ transação:
 - o tipo da referência ser permitido;
 - o valor da reversão ser igual ao da referência.
 
-O mesmo vale para o jogador da transação ser o dono da wallet. Essa conferência vai entrar no caso
-de uso de submissão.
+O mesmo vale para o jogador da transação ser o dono da wallet. Essa conferência fica no caso de
+uso de submissão, que grava a rejeição com `WALLET_OWNER_MISMATCH`.
 
 Essas regras não viram constraint porque uma transação que quebra essas regras não é descartada: ela é
 gravada como `REJECTED`, com o código de falha, para ficar auditável e para o replay devolver a
@@ -148,6 +151,11 @@ Os tipos, os estados e os códigos de falha aparecem nos `CHECK` e também no do
 integração gravam cada valor das listas do domínio, então, se alguém acrescentar um valor no código
 e esquecer a migration, um teste falha.
 
+Para acrescentar um código, a migration troca o `CHECK` por um novo com a lista maior. O `down` volta
+para a lista antiga com `NOT VALID`: o Postgres passa a recusar o código nas linhas novas, mas não
+confere as que já existem. Sem isso, o `down` falharia assim que alguma transação usasse o código, e
+essas linhas não podem ser apagadas nem alteradas.
+
 ## Testes
 
 Cada garantia tem um teste de integração que tenta quebrá-la no Postgres de verdade, em
@@ -155,7 +163,8 @@ Cada garantia tem um teste de integração que tenta quebrá-la no Postgres de v
 testes não deixam dados para trás e não dependem uns dos outros. As triggers adiadas são testadas
 com `SET CONSTRAINTS ALL IMMEDIATE`, que roda as verificações na hora, sem precisar do `COMMIT`.
 
-## O que vem depois
+## Como o código usa o schema
 
-O mapeamento das tabelas para o MikroORM, os repositórios e o `SELECT ... FOR UPDATE` por wallet
-chegam com o caso de uso de submissão.
+O mapeamento das tabelas para o MikroORM e os repositórios estão em
+[persistência](persistence.md). A ordem dos comandos, o lock por wallet e o claim da idempotency key
+estão em [submissão de transação](wager-submission.md).

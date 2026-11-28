@@ -80,7 +80,8 @@ Valor e moeda ficam em colunas separadas, como o desafio permite:
 | Moeda | `CHAR(3)` | Código ISO-4217 |
 
 Na leitura, o Postgres devolve o `NUMERIC` como string (`"25.00"`), que vira `Money` de novo pelo
-`Money.from`. O valor nunca passa por `number`, nem na ida nem na volta.
+`Money.from`. O valor nunca passa por `number`, nem na ida nem na volta. O mapeamento no MikroORM
+está em [persistência](persistence.md#mapeamento-do-money).
 
 ## Moeda
 

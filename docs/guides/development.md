@@ -51,6 +51,7 @@ Os detalhes estão em [banco de dados e migrations](../architecture/database-and
 | Controllers, DTOs e consumidores de fila | `src/modules/<contexto>/presentation/` |
 | O que é compartilhado entre contextos | `src/core/` |
 | Banco, filas, configuração, autenticação | `infrastructure/`, com o `*.module.ts` na raiz de cada pasta e o resto em subpastas, como `errors/` |
+| Records, mappers e repositórios | `infrastructure/database/records/`, `mappers/` e `repositories/` |
 | Testes de unidade | `tests/unit/`, no mesmo caminho do arquivo testado, sem o `src/` na frente |
 | Testes com containers | `tests/integration/` e `tests/end-to-end/` |
 

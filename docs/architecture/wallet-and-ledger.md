@@ -20,6 +20,7 @@ Os testes conferem isso.
 | `open` | Abre a wallet com `version` 1. A moeda da wallet é a moeda do saldo inicial |
 | `debit` | Tira o valor do saldo, sobe a `version` e devolve um lançamento `DEBIT` |
 | `credit` | Soma o valor ao saldo, sobe a `version` e devolve um lançamento `CREDIT` |
+| `isOwnedBy` | Diz se a wallet é do jogador informado |
 | `rehydrate` | Reconstrói a wallet a partir do banco, sem validar de novo |
 
 Os campos seguem o modelo do desafio: `id`, `playerId`, `currency`, `balance`, `version`,
@@ -29,7 +30,7 @@ Os campos seguem o modelo do desafio: `id`, `playerId`, `currency`, `balance`, `
 
 Quando o saldo inicial é maior que zero, o `open` devolve também o lançamento `CREDIT` de
 abertura, de zero até o saldo inicial, com `version` 1. Esse lançamento aponta para a transação
-interna `OPENING`, que o caso de uso de criação da wallet vai gravar junto, na mesma transação SQL.
+interna `OPENING`, que o `OpenWalletUseCase` grava junto, na mesma transação SQL.
 
 Por isso o `open` recebe os identificadores desse lançamento (`openingMovement`) e devolve
 `{ wallet, openingEntry }`. Com saldo inicial zero, não existe movimento, então não existe
@@ -136,4 +137,5 @@ estão explicadas em [schema do banco](database-schema.md).
 A regra de uma wallet por jogador e moeda fica no banco, e não na `Wallet`, porque uma wallet
 sozinha não sabe se já existe outra. Só o banco enxerga todas, inclusive entre várias instâncias.
 
-O `SELECT ... FOR UPDATE` por wallet chega com os casos de uso.
+O `SELECT ... FOR UPDATE` por wallet está explicado em
+[submissão de transação](wager-submission.md#a-ordem-dos-locks).
