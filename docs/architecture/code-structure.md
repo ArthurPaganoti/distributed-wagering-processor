@@ -62,7 +62,7 @@ consumidor da fila de transações é uma porta de entrada do contexto de aposta
 controller HTTP, e fica em `modules/wagering/presentation/`. A outbox, o cliente do SQS e a
 publicação ficam em `infrastructure/messaging/`.
 
-**A infraestrutura fica fora de `src/`, na raiz do projeto.** Foi uma decisão do time. Em `src/`
+**A infraestrutura fica fora de `src/`, na raiz do projeto.** Foi uma decisão minha. Em `src/`
 fica o que é a aplicação em si: regras, casos de uso e as entradas. Em `infrastructure/`
 fica tudo o que fala com o mundo de fora, como banco, filas e configuração. Com as pastas
 separadas fisicamente, fica fácil ver se o código de dentro está importando algo de fora, o que
@@ -98,8 +98,8 @@ relógio e o gerador de ids.
 
 Algumas escolhas de nome:
 
-- **`core/` e `modules/`** vieram de uma sugestão do time: organizar por contexto escala melhor
-  que pastas globais por camada, porque tudo de um assunto fica junto.
+- **`core/` e `modules/`**, porque organizar por contexto escala melhor que pastas globais por
+  camada: tudo de um assunto fica junto.
 
 - **`presentation/`, e não `interface/`.** É o nome clássico dessa camada no DDD e não confunde
   com `interface` do TypeScript.
