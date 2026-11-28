@@ -52,6 +52,32 @@ bun run dev:worker
 O worker ouve em `http://localhost:3001` só para `/metrics` e os health checks. A API e o worker
 podem ter quantas instâncias forem precisas; cada worker precisa de um `WORKER_PORT` próprio.
 
+## Comandos
+
+| Comando | O que faz |
+|---|---|
+| `bun run dev` | Sobe a API e reinicia a cada alteração |
+| `bun run start` | Sobe a API |
+| `bun run dev:worker` | Sobe o worker e reinicia a cada alteração |
+| `bun run start:worker` | Sobe o worker |
+| `bun run build` | Compila o projeto |
+| `bun run typecheck` | Confere os tipos do TypeScript |
+| `bun run lint` | Roda o lint |
+| `bun run format` | Formata o código com o Prettier |
+| `bun run test` | Testes de unidade |
+| `bun run test:integration` | Testes de integração, com o PostgreSQL e o MiniStack de verdade |
+| `bun run test:end-to-end` | A API e o worker inteiros |
+| `bun run test:scenarios` | Três APIs e três workers contra todos os cenários |
+| `bun run test:load` | Teste de carga com relatório |
+| `bun run openapi:export` | Gera de novo o `docs/swagger/openapi.json` |
+| `bun run migration:create --name=nome` | Cria uma migration vazia, com a data e a hora no nome |
+| `bun run migration:up` | Aplica as migrations pendentes |
+| `bun run migration:down` | Desfaz a última migration |
+
+Os testes de integração, end-to-end, de cenários e de carga precisam do
+`docker compose up -d --wait` rodando antes. Os de cenários e de carga não podem rodar ao mesmo
+tempo, porque usam o mesmo banco de testes.
+
 ## Conferindo se deu certo
 
 | O que conferir | Como |
