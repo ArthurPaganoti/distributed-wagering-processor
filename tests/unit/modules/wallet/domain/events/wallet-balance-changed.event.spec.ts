@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import { InvalidEventSourceError } from '../../../../../../src/core/domain/events/errors/invalid-event-source.error.js';
-import type { EventContext } from '../../../../../../src/core/domain/events/integration-event.js';
-import { Money } from '../../../../../../src/core/domain/money/money.js';
+import { InvalidEventSourceError } from '../../../../../../src/integration/contracts/errors/invalid-event-source.error.js';
+import type { EventContext } from '../../../../../../src/integration/contracts/integration-event.js';
+import type { WalletLedgerEntry } from '../../../../../../src/modules/wallet/domain/entities/wallet-ledger-entry.js';
+import { Wallet } from '../../../../../../src/modules/wallet/domain/entities/wallet.js';
 import { WalletBalanceChanged } from '../../../../../../src/modules/wallet/domain/events/wallet-balance-changed.event.js';
-import type { WalletLedgerEntry } from '../../../../../../src/modules/wallet/domain/wallet-ledger-entry.js';
-import { Wallet } from '../../../../../../src/modules/wallet/domain/wallet.js';
+import { Money } from '../../../../../../src/shared/domain/money/money.js';
 
 function brl(amount: string): Money {
   return Money.from({ amount, currency: 'BRL' });

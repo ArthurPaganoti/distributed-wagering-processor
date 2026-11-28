@@ -1,9 +1,9 @@
 import {
   type EventContext,
   IntegrationEvent,
-} from '../../../../core/domain/events/integration-event.js';
-import { WagerTransactionStatus } from '../wager-transaction-status.js';
-import type { WagerTransaction } from '../wager-transaction.js';
+} from '../../../../integration/contracts/integration-event.js';
+import type { WagerTransaction } from '../entities/wager-transaction.js';
+import { WagerTransactionStatus } from '../value-objects/wager-transaction-status.js';
 import { assertTransactionStatus } from './assert-transaction-status.js';
 import {
   describeWagerTransaction,

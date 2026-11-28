@@ -1,4 +1,4 @@
-import { ClockPort } from '../../src/core/application/ports/clock.port.js';
+import { ClockPort } from '../../src/shared/application/ports/clock.port.js';
 
 export class SystemClock extends ClockPort {
   now(): Date {

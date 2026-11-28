@@ -1,5 +1,5 @@
 import type { InferEntity } from '@mikro-orm/postgresql';
-import { InboxMessage } from '../../../src/core/domain/inbox/inbox-message.js';
+import { InboxMessage } from '../../../src/integration/domain/inbox/inbox-message.js';
 import type { InboxMessageRecord } from '../records/inbox-message.record.js';
 
 export type InboxMessageRow = InferEntity<typeof InboxMessageRecord>;

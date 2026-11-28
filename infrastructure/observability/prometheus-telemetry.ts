@@ -6,7 +6,7 @@ import {
   RetrySource,
   TelemetryPort,
   type TransactionSubmission,
-} from '../../src/core/application/ports/telemetry.port.js';
+} from '../../src/shared/application/ports/telemetry.port.js';
 
 export const transactionsMetricName = 'wagering_transactions_total';
 export const processingDurationMetricName =

@@ -1,6 +1,6 @@
-import { InvalidEventSourceError } from '../../../../core/domain/events/errors/invalid-event-source.error.js';
-import type { WagerTransactionStatus } from '../wager-transaction-status.js';
-import type { WagerTransaction } from '../wager-transaction.js';
+import { InvalidEventSourceError } from '../../../../integration/contracts/errors/invalid-event-source.error.js';
+import type { WagerTransaction } from '../entities/wager-transaction.js';
+import type { WagerTransactionStatus } from '../value-objects/wager-transaction-status.js';
 
 export function assertTransactionStatus(
   eventType: string,

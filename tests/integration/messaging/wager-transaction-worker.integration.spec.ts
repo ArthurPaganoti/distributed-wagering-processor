@@ -12,14 +12,14 @@ import {
 import { SqsQueuePoller } from '../../../infrastructure/messaging/sqs-queue-poller.js';
 import { SystemClock } from '../../../infrastructure/system/system-clock.js';
 import { TimeOrderedIdentifierGenerator } from '../../../infrastructure/system/time-ordered-identifier-generator.js';
-import { TemporarilyUnavailableError } from '../../../src/core/application/errors/temporarily-unavailable.error.js';
-import { RecordWagerTransactionFailureUseCase } from '../../../src/modules/wagering/application/use-cases/record-wager-transaction-failure.use-case.js';
+import { WagerTransactionConsumer } from '../../../src/modules/wagering/adapters/inbound/messaging/wager-transaction-consumer.js';
+import { RecordWagerTransactionFailureUseCase } from '../../../src/modules/wagering/application/use-cases/record-wager-transaction-failure/record-wager-transaction-failure.use-case.js';
 import type {
   SubmitWagerTransactionCommand,
   SubmitWagerTransactionUseCase,
-} from '../../../src/modules/wagering/application/use-cases/submit-wager-transaction.use-case.js';
-import { WagerTransactionConsumer } from '../../../src/modules/wagering/presentation/queue/wager-transaction-consumer.js';
-import type { Wallet } from '../../../src/modules/wallet/domain/wallet.js';
+} from '../../../src/modules/wagering/application/use-cases/submit-wager-transaction/submit-wager-transaction.use-case.js';
+import type { Wallet } from '../../../src/modules/wallet/domain/entities/wallet.js';
+import { TemporarilyUnavailableError } from '../../../src/shared/application/errors/temporarily-unavailable.error.js';
 import {
   RecordingTelemetry,
   RecordingLogContext,

@@ -6,8 +6,8 @@ import {
   PrometheusReconciliationRecorder,
   reconciliationsMetricName,
 } from '../../../../infrastructure/observability/prometheus-reconciliation-recorder.js';
-import { Money } from '../../../../src/core/domain/money/money.js';
-import { WalletReconciliation } from '../../../../src/modules/wallet/domain/wallet-reconciliation.js';
+import { WalletReconciliation } from '../../../../src/modules/wallet/domain/value-objects/wallet-reconciliation.js';
+import { Money } from '../../../../src/shared/domain/money/money.js';
 
 function brl(amount: string): Money {
   return Money.from({ amount, currency: 'BRL' });

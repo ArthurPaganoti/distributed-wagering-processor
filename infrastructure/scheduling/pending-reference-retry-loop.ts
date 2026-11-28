@@ -1,5 +1,5 @@
 import type { LoggerService } from '@nestjs/common';
-import type { RetryPendingReferencesUseCase } from '../../src/modules/wagering/application/use-cases/retry-pending-references.use-case.js';
+import type { RetryPendingReferencesUseCase } from '../../src/modules/wagering/application/use-cases/retry-pending-references/retry-pending-references.use-case.js';
 import { PollingLoop } from '../system/polling-loop.js';
 
 const pendingReferenceRetryLoopName = 'Pending reference retry';

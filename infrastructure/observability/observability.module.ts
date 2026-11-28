@@ -1,9 +1,9 @@
 import { Global, Logger, Module } from '@nestjs/common';
 import { collectDefaultMetrics, Registry } from 'prom-client';
-import { LogContextPort } from '../../src/core/application/ports/log-context.port.js';
-import { TelemetryPort } from '../../src/core/application/ports/telemetry.port.js';
-import { MetricsExpositionPort } from '../../src/modules/health/application/ports/metrics-exposition.port.js';
+import { MetricsExpositionPort } from '../../src/modules/operations/application/ports/metrics-exposition.port.js';
 import { ReconciliationRecorderPort } from '../../src/modules/wallet/application/ports/reconciliation-recorder.port.js';
+import { LogContextPort } from '../../src/shared/application/ports/log-context.port.js';
+import { TelemetryPort } from '../../src/shared/application/ports/telemetry.port.js';
 import { ApplicationConfiguration } from '../configuration/application/application-configuration.js';
 import { AsyncLogContext } from './async-log-context.js';
 import { JsonLogger } from './json-logger.js';

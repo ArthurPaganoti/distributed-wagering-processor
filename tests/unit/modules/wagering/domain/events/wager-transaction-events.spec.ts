@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import { InvalidEventSourceError } from '../../../../../../src/core/domain/events/errors/invalid-event-source.error.js';
-import type { EventContext } from '../../../../../../src/core/domain/events/integration-event.js';
-import { Money } from '../../../../../../src/core/domain/money/money.js';
+import { InvalidEventSourceError } from '../../../../../../src/integration/contracts/errors/invalid-event-source.error.js';
+import type { EventContext } from '../../../../../../src/integration/contracts/integration-event.js';
+import {
+  type CreateWagerTransactionProps,
+  WagerTransaction,
+} from '../../../../../../src/modules/wagering/domain/entities/wager-transaction.js';
 import type { WagerTransactionEventData } from '../../../../../../src/modules/wagering/domain/events/wager-transaction-event-data.js';
 import { WagerTransactionPendingReference } from '../../../../../../src/modules/wagering/domain/events/wager-transaction-pending-reference.event.js';
 import { WagerTransactionProcessed } from '../../../../../../src/modules/wagering/domain/events/wager-transaction-processed.event.js';
@@ -9,15 +12,12 @@ import { WagerTransactionRejected } from '../../../../../../src/modules/wagering
 import {
   InfrastructureFailureCode,
   RejectionCode,
-} from '../../../../../../src/modules/wagering/domain/failure-code.js';
+} from '../../../../../../src/modules/wagering/domain/value-objects/failure-code.js';
 import {
   WagerTransactionStatus,
   type WagerTransactionStatus as Status,
-} from '../../../../../../src/modules/wagering/domain/wager-transaction-status.js';
-import {
-  type CreateWagerTransactionProps,
-  WagerTransaction,
-} from '../../../../../../src/modules/wagering/domain/wager-transaction.js';
+} from '../../../../../../src/modules/wagering/domain/value-objects/wager-transaction-status.js';
+import { Money } from '../../../../../../src/shared/domain/money/money.js';
 
 function brl(amount: string): Money {
   return Money.from({ amount, currency: 'BRL' });

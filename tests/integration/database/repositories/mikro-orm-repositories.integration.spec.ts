@@ -3,20 +3,20 @@ import {
   UniqueConstraintViolationException,
 } from '@mikro-orm/postgresql';
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { IntegrationEvent } from '../../../../src/core/domain/events/integration-event.js';
-import { OutboxMessage } from '../../../../src/core/domain/outbox/outbox-message.js';
+import { IntegrationEvent } from '../../../../src/integration/contracts/integration-event.js';
+import { OutboxMessage } from '../../../../src/integration/domain/outbox/outbox-message.js';
 import { ExternalTransactionConflictError } from '../../../../src/modules/wagering/application/errors/external-transaction-conflict.error.js';
 import type { WageringRepositories } from '../../../../src/modules/wagering/application/ports/wagering-unit-of-work.port.js';
-import { RejectionCode } from '../../../../src/modules/wagering/domain/failure-code.js';
-import { WagerTransactionKind } from '../../../../src/modules/wagering/domain/wager-transaction-kind.js';
-import { WagerTransactionStatus } from '../../../../src/modules/wagering/domain/wager-transaction-status.js';
 import {
   type CreateWagerTransactionProps,
   WagerTransaction,
-} from '../../../../src/modules/wagering/domain/wager-transaction.js';
+} from '../../../../src/modules/wagering/domain/entities/wager-transaction.js';
+import { RejectionCode } from '../../../../src/modules/wagering/domain/value-objects/failure-code.js';
+import { WagerTransactionKind } from '../../../../src/modules/wagering/domain/value-objects/wager-transaction-kind.js';
+import { WagerTransactionStatus } from '../../../../src/modules/wagering/domain/value-objects/wager-transaction-status.js';
 import { ConcurrentWalletUpdateError } from '../../../../src/modules/wallet/application/errors/concurrent-wallet-update.error.js';
 import { WalletAlreadyExistsError } from '../../../../src/modules/wallet/application/errors/wallet-already-exists.error.js';
-import { Wallet } from '../../../../src/modules/wallet/domain/wallet.js';
+import { Wallet } from '../../../../src/modules/wallet/domain/entities/wallet.js';
 import { rejectionOf } from '../../../support/rejection.js';
 import {
   brl,

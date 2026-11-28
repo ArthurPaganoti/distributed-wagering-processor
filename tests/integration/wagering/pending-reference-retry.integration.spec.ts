@@ -10,18 +10,18 @@ import {
 import { MikroOrmPendingReferenceStore } from '../../../infrastructure/database/repositories/mikro-orm-pending-reference-store.js';
 import { SystemClock } from '../../../infrastructure/system/system-clock.js';
 import { TimeOrderedIdentifierGenerator } from '../../../infrastructure/system/time-ordered-identifier-generator.js';
-import { maximumAmount } from '../../../src/core/domain/money/money-limits.js';
 import {
   type ClaimedPendingReference,
   type PendingReferenceClaim,
   PendingReferenceStorePort,
 } from '../../../src/modules/wagering/application/ports/pending-reference-store.port.js';
 import { WagerTransactionProcessor } from '../../../src/modules/wagering/application/services/wager-transaction-processor.js';
-import { RetryPendingReferencesUseCase } from '../../../src/modules/wagering/application/use-cases/retry-pending-references.use-case.js';
-import { RejectionCode } from '../../../src/modules/wagering/domain/failure-code.js';
-import { WagerTransactionKind } from '../../../src/modules/wagering/domain/wager-transaction-kind.js';
-import { WagerTransactionStatus } from '../../../src/modules/wagering/domain/wager-transaction-status.js';
-import type { Wallet } from '../../../src/modules/wallet/domain/wallet.js';
+import { RetryPendingReferencesUseCase } from '../../../src/modules/wagering/application/use-cases/retry-pending-references/retry-pending-references.use-case.js';
+import { RejectionCode } from '../../../src/modules/wagering/domain/value-objects/failure-code.js';
+import { WagerTransactionKind } from '../../../src/modules/wagering/domain/value-objects/wager-transaction-kind.js';
+import { WagerTransactionStatus } from '../../../src/modules/wagering/domain/value-objects/wager-transaction-status.js';
+import type { Wallet } from '../../../src/modules/wallet/domain/entities/wallet.js';
+import { maximumAmount } from '../../../src/shared/domain/money/money-limits.js';
 import { RecordingTelemetry } from '../../support/recording-telemetry.js';
 import { testEnvironment } from '../../support/test-environment.js';
 import {

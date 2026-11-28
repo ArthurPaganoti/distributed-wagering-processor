@@ -8,8 +8,8 @@ import {
 import {
   EventPublisherPort,
   type PublicationReport,
-} from '../../src/core/application/ports/event-publisher.port.js';
-import type { OutboxMessage } from '../../src/core/domain/outbox/outbox-message.js';
+} from '../../src/integration/application/ports/event-publisher.port.js';
+import type { OutboxMessage } from '../../src/integration/domain/outbox/outbox-message.js';
 
 export const maximumSqsBatchSize = 10;
 const unknownFailureCode = 'UnknownError';

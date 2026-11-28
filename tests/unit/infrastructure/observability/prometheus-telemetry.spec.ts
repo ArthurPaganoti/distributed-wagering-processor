@@ -17,7 +17,7 @@ import {
   RetrySource,
   SubmissionChannel,
   type TransactionSubmission,
-} from '../../../../src/core/application/ports/telemetry.port.js';
+} from '../../../../src/shared/application/ports/telemetry.port.js';
 
 let registry: Registry;
 let logged: unknown[];

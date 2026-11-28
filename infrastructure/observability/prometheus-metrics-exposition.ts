@@ -2,7 +2,7 @@ import type { Registry } from 'prom-client';
 import {
   type MetricsDocument,
   MetricsExpositionPort,
-} from '../../src/modules/health/application/ports/metrics-exposition.port.js';
+} from '../../src/modules/operations/application/ports/metrics-exposition.port.js';
 
 export class PrometheusMetricsExposition extends MetricsExpositionPort {
   constructor(private readonly registry: Registry) {

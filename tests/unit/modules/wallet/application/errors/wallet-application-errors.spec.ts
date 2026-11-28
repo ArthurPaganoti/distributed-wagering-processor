@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test';
-import { ApplicationError } from '../../../../../../src/core/errors/application.error.js';
 import { ConcurrentWalletUpdateError } from '../../../../../../src/modules/wallet/application/errors/concurrent-wallet-update.error.js';
 import { WalletAlreadyExistsError } from '../../../../../../src/modules/wallet/application/errors/wallet-already-exists.error.js';
 import { WalletNotFoundError } from '../../../../../../src/modules/wallet/application/errors/wallet-not-found.error.js';
+import { ApplicationError } from '../../../../../../src/shared/errors/application.error.js';
 
 describe('WalletNotFoundError', () => {
   it('carries a stable code and the wallet', () => {

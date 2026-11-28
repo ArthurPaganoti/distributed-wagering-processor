@@ -1,4 +1,4 @@
-import { Money } from '../../../src/core/domain/money/money.js';
+import { Money } from '../../../src/shared/domain/money/money.js';
 
 export function moneyFromColumns(amount: string, currency: string): Money {
   return Money.from({ amount, currency });

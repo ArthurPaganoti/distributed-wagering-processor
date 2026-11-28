@@ -1,4 +1,4 @@
-import type { WagerTransaction } from '../../domain/wager-transaction.js';
+import type { WagerTransaction } from '../../domain/entities/wager-transaction.js';
 
 export abstract class WagerTransactionRepositoryPort {
   abstract claim(transaction: WagerTransaction): Promise<boolean>;

@@ -1,9 +1,9 @@
 import { type EntityManager } from '@mikro-orm/postgresql';
 import { ExternalTransactionConflictError } from '../../../src/modules/wagering/application/errors/external-transaction-conflict.error.js';
 import { WagerTransactionRepositoryPort } from '../../../src/modules/wagering/application/ports/wager-transaction-repository.port.js';
-import { reversalKinds } from '../../../src/modules/wagering/domain/wager-transaction-kind-policy.js';
-import { WagerTransactionStatus } from '../../../src/modules/wagering/domain/wager-transaction-status.js';
-import type { WagerTransaction } from '../../../src/modules/wagering/domain/wager-transaction.js';
+import type { WagerTransaction } from '../../../src/modules/wagering/domain/entities/wager-transaction.js';
+import { reversalKinds } from '../../../src/modules/wagering/domain/services/wager-transaction-kind-policy.js';
+import { WagerTransactionStatus } from '../../../src/modules/wagering/domain/value-objects/wager-transaction-status.js';
 import { isUniqueViolationOf } from '../is-unique-violation-of.js';
 import {
   wagerTransactionFromRow,

@@ -1,6 +1,6 @@
 import type { EntityManager } from '@mikro-orm/postgresql';
-import { InboxRepositoryPort } from '../../../src/core/application/ports/inbox-repository.port.js';
-import type { InboxMessage } from '../../../src/core/domain/inbox/inbox-message.js';
+import { InboxRepositoryPort } from '../../../src/integration/application/ports/inbox-repository.port.js';
+import type { InboxMessage } from '../../../src/integration/domain/inbox/inbox-message.js';
 import {
   inboxMessageFromRow,
   inboxMessageToRow,

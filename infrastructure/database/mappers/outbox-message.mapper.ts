@@ -1,5 +1,5 @@
 import type { InferEntity } from '@mikro-orm/postgresql';
-import type { OutboxMessage } from '../../../src/core/domain/outbox/outbox-message.js';
+import type { OutboxMessage } from '../../../src/integration/domain/outbox/outbox-message.js';
 import type { OutboxMessageRecord } from '../records/outbox-message.record.js';
 
 export type OutboxMessageRow = InferEntity<typeof OutboxMessageRecord>;

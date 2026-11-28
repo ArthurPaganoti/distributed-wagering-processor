@@ -4,7 +4,7 @@ import { AuthenticationModule } from '../../../../infrastructure/authentication/
 import { DisabledProviderIdentityAdapter } from '../../../../infrastructure/authentication/disabled-provider-identity.adapter.js';
 import { AuthenticationDisabledInProductionError } from '../../../../infrastructure/authentication/errors/authentication-disabled-in-production.error.js';
 import { ConfigurationModule } from '../../../../infrastructure/configuration/configuration.module.js';
-import { ProviderIdentityPort } from '../../../../src/core/application/ports/provider-identity.port.js';
+import { ProviderIdentityPort } from '../../../../src/shared/application/ports/provider-identity.port.js';
 
 const moduleEnvironment: Readonly<Record<string, string>> = {
   LOG_LEVEL: 'error',

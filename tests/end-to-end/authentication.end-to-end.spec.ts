@@ -9,13 +9,13 @@ import {
   it,
 } from 'bun:test';
 import request from 'supertest';
+import { RootModule } from '../../src/composition/root.module.js';
+import { Public } from '../../src/shared/adapters/inbound/http/authentication/public.decorator.js';
+import { RequiredScopes } from '../../src/shared/adapters/inbound/http/authentication/required-scopes.decorator.js';
 import {
   type CallerIdentity,
   ProviderIdentityPort,
-} from '../../src/core/application/ports/provider-identity.port.js';
-import { Public } from '../../src/core/presentation/http/authentication/public.decorator.js';
-import { RequiredScopes } from '../../src/core/presentation/http/authentication/required-scopes.decorator.js';
-import { RootModule } from '../../src/root.module.js';
+} from '../../src/shared/application/ports/provider-identity.port.js';
 import { createTestObjectRelationalMapper } from '../support/test-database.js';
 import { applyTestEnvironment } from '../support/test-environment.js';
 

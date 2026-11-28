@@ -1,5 +1,5 @@
-import { DomainError } from '../../../../core/errors/domain.error.js';
-import type { WagerTransactionKind } from '../wager-transaction-kind.js';
+import { DomainError } from '../../../../shared/errors/domain.error.js';
+import type { WagerTransactionKind } from '../value-objects/wager-transaction-kind.js';
 
 export class ReferenceNotAllowedError extends DomainError {
   constructor(readonly kind: WagerTransactionKind) {

@@ -11,12 +11,12 @@ import {
 import { MikroOrmOutboxStore } from '../../../infrastructure/database/repositories/mikro-orm-outbox-store.js';
 import { SqsEventPublisher } from '../../../infrastructure/messaging/sqs-event-publisher.js';
 import { SystemClock } from '../../../infrastructure/system/system-clock.js';
-import { PublishOutboxMessagesUseCase } from '../../../src/core/application/use-cases/publish-outbox-messages.use-case.js';
+import { PublishOutboxMessagesUseCase } from '../../../src/integration/application/use-cases/publish-outbox-messages/publish-outbox-messages.use-case.js';
 import {
   type EventContext,
   IntegrationEvent,
-} from '../../../src/core/domain/events/integration-event.js';
-import { OutboxMessage } from '../../../src/core/domain/outbox/outbox-message.js';
+} from '../../../src/integration/contracts/integration-event.js';
+import { OutboxMessage } from '../../../src/integration/domain/outbox/outbox-message.js';
 import { RecordingTelemetry } from '../../support/recording-telemetry.js';
 import {
   createTestQueueClient,

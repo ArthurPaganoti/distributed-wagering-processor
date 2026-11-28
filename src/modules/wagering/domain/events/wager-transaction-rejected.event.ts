@@ -1,12 +1,12 @@
-import { InvalidEventSourceError } from '../../../../core/domain/events/errors/invalid-event-source.error.js';
+import { InvalidEventSourceError } from '../../../../integration/contracts/errors/invalid-event-source.error.js';
 import {
   type EventContext,
   IntegrationEvent,
-} from '../../../../core/domain/events/integration-event.js';
-import type { MoneyProps } from '../../../../core/domain/money/money.js';
-import { RejectionCode } from '../failure-code.js';
-import { WagerTransactionStatus } from '../wager-transaction-status.js';
-import type { WagerTransaction } from '../wager-transaction.js';
+} from '../../../../integration/contracts/integration-event.js';
+import type { MoneyProps } from '../../../../shared/domain/money/money.js';
+import type { WagerTransaction } from '../entities/wager-transaction.js';
+import { RejectionCode } from '../value-objects/failure-code.js';
+import { WagerTransactionStatus } from '../value-objects/wager-transaction-status.js';
 import { assertTransactionStatus } from './assert-transaction-status.js';
 import {
   describeWagerTransaction,

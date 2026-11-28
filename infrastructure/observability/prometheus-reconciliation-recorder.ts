@@ -1,7 +1,7 @@
 import type { LoggerService } from '@nestjs/common';
 import { Counter, type Registry } from 'prom-client';
 import { ReconciliationRecorderPort } from '../../src/modules/wallet/application/ports/reconciliation-recorder.port.js';
-import type { WalletReconciliation } from '../../src/modules/wallet/domain/wallet-reconciliation.js';
+import type { WalletReconciliation } from '../../src/modules/wallet/domain/value-objects/wallet-reconciliation.js';
 
 export const reconciliationsMetricName = 'wallet_reconciliations_total';
 export const divergencesMetricName = 'wallet_reconciliation_divergences_total';

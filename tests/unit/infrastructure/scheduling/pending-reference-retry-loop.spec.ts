@@ -4,7 +4,7 @@ import { PendingReferenceRetryLoop } from '../../../../infrastructure/scheduling
 import type {
   PendingReferenceRetryResult,
   RetryPendingReferencesUseCase,
-} from '../../../../src/modules/wagering/application/use-cases/retry-pending-references.use-case.js';
+} from '../../../../src/modules/wagering/application/use-cases/retry-pending-references/retry-pending-references.use-case.js';
 
 const nothingClaimed: PendingReferenceRetryResult = {
   claimed: 0,

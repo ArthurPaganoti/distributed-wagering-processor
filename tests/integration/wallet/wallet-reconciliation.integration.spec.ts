@@ -13,10 +13,10 @@ import {
   divergencesMetricName,
   PrometheusReconciliationRecorder,
 } from '../../../infrastructure/observability/prometheus-reconciliation-recorder.js';
-import { WagerTransactionKind } from '../../../src/modules/wagering/domain/wager-transaction-kind.js';
+import { WagerTransactionKind } from '../../../src/modules/wagering/domain/value-objects/wager-transaction-kind.js';
 import { WalletNotFoundError } from '../../../src/modules/wallet/application/errors/wallet-not-found.error.js';
-import { ReconcileWalletUseCase } from '../../../src/modules/wallet/application/use-cases/reconcile-wallet.use-case.js';
-import type { WalletReconciliation } from '../../../src/modules/wallet/domain/wallet-reconciliation.js';
+import { ReconcileWalletUseCase } from '../../../src/modules/wallet/application/use-cases/reconcile-wallet/reconcile-wallet.use-case.js';
+import type { WalletReconciliation } from '../../../src/modules/wallet/domain/value-objects/wallet-reconciliation.js';
 import { rejectionOf } from '../../support/rejection.js';
 import {
   brl,

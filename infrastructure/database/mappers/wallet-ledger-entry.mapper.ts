@@ -1,6 +1,6 @@
 import type { InferEntity } from '@mikro-orm/postgresql';
-import type { LedgerDirection } from '../../../src/modules/wallet/domain/ledger-direction.js';
-import { WalletLedgerEntry } from '../../../src/modules/wallet/domain/wallet-ledger-entry.js';
+import { WalletLedgerEntry } from '../../../src/modules/wallet/domain/entities/wallet-ledger-entry.js';
+import type { LedgerDirection } from '../../../src/modules/wallet/domain/value-objects/ledger-direction.js';
 import type { WalletLedgerEntryRecord } from '../records/wallet-ledger-entry.record.js';
 import { moneyFromColumns } from './money-columns.js';
 

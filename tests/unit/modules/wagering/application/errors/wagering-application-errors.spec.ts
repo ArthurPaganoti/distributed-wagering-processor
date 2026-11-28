@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test';
-import { ApplicationError } from '../../../../../../src/core/errors/application.error.js';
 import { ExternalTransactionConflictError } from '../../../../../../src/modules/wagering/application/errors/external-transaction-conflict.error.js';
 import { IdempotencyKeyConflictError } from '../../../../../../src/modules/wagering/application/errors/idempotency-key-conflict.error.js';
 import { WagerTransactionNotFoundError } from '../../../../../../src/modules/wagering/application/errors/wager-transaction-not-found.error.js';
+import { ApplicationError } from '../../../../../../src/shared/errors/application.error.js';
 
 describe('IdempotencyKeyConflictError', () => {
   it('carries a stable code, the provider and the key', () => {

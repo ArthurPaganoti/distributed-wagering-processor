@@ -1,26 +1,26 @@
 import {
   type EventOrigin,
   eventContextFactory,
-} from '../../../../core/application/event-context-factory.js';
-import type { ClockPort } from '../../../../core/application/ports/clock.port.js';
-import type { IdentifierGeneratorPort } from '../../../../core/application/ports/identifier-generator.port.js';
+} from '../../../../integration/application/event-context-factory.js';
 import type {
   EventContext,
   IntegrationEvent,
-} from '../../../../core/domain/events/integration-event.js';
-import { OutboxMessage } from '../../../../core/domain/outbox/outbox-message.js';
+} from '../../../../integration/contracts/integration-event.js';
+import { OutboxMessage } from '../../../../integration/domain/outbox/outbox-message.js';
+import type { ClockPort } from '../../../../shared/application/ports/clock.port.js';
+import type { IdentifierGeneratorPort } from '../../../../shared/application/ports/identifier-generator.port.js';
+import type { WalletLedgerEntry } from '../../../wallet/domain/entities/wallet-ledger-entry.js';
+import type { Wallet } from '../../../wallet/domain/entities/wallet.js';
 import { InsufficientFundsError } from '../../../wallet/domain/errors/insufficient-funds.error.js';
 import { WalletBalanceChanged } from '../../../wallet/domain/events/wallet-balance-changed.event.js';
-import { LedgerDirection } from '../../../wallet/domain/ledger-direction.js';
-import type { WalletLedgerEntry } from '../../../wallet/domain/wallet-ledger-entry.js';
-import type { Wallet } from '../../../wallet/domain/wallet.js';
+import { LedgerDirection } from '../../../wallet/domain/value-objects/ledger-direction.js';
+import type { WagerTransaction } from '../../domain/entities/wager-transaction.js';
 import { WagerTransactionPendingReference } from '../../domain/events/wager-transaction-pending-reference.event.js';
 import { WagerTransactionProcessed } from '../../domain/events/wager-transaction-processed.event.js';
 import { WagerTransactionRejected } from '../../domain/events/wager-transaction-rejected.event.js';
-import { RejectionCode } from '../../domain/failure-code.js';
-import { ReferenceOutcome } from '../../domain/reference-evaluation.js';
-import { WagerTransactionStatus } from '../../domain/wager-transaction-status.js';
-import type { WagerTransaction } from '../../domain/wager-transaction.js';
+import { ReferenceOutcome } from '../../domain/services/reference-evaluation.js';
+import { RejectionCode } from '../../domain/value-objects/failure-code.js';
+import { WagerTransactionStatus } from '../../domain/value-objects/wager-transaction-status.js';
 import type { WageringRepositories } from '../ports/wagering-unit-of-work.port.js';
 
 export class WagerTransactionProcessor {

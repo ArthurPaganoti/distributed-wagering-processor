@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'bun:test';
-import { Money } from '../../../../../../src/core/domain/money/money.js';
-import { DomainError } from '../../../../../../src/core/errors/domain.error.js';
 import { InsufficientFundsError } from '../../../../../../src/modules/wallet/domain/errors/insufficient-funds.error.js';
 import { InvalidCheckedEntriesError } from '../../../../../../src/modules/wallet/domain/errors/invalid-checked-entries.error.js';
 import { InvalidLedgerEntryError } from '../../../../../../src/modules/wallet/domain/errors/invalid-ledger-entry.error.js';
 import { NegativeInitialBalanceError } from '../../../../../../src/modules/wallet/domain/errors/negative-initial-balance.error.js';
 import { NonPositiveAmountError } from '../../../../../../src/modules/wallet/domain/errors/non-positive-amount.error.js';
 import { OpeningMovementRequiredError } from '../../../../../../src/modules/wallet/domain/errors/opening-movement-required.error.js';
+import { Money } from '../../../../../../src/shared/domain/money/money.js';
+import { DomainError } from '../../../../../../src/shared/errors/domain.error.js';
 
 function brl(amount: string): Money {
   return Money.from({ amount, currency: 'BRL' });

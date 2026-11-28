@@ -2,8 +2,8 @@ import 'reflect-metadata';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { NestFactory } from '@nestjs/core';
-import { createOpenApiDocument } from './core/presentation/http/openapi/openapi-document.js';
-import { RootModule } from './root.module.js';
+import { RootModule } from './composition/root.module.js';
+import { createOpenApiDocument } from './shared/adapters/inbound/http/openapi/openapi-document.js';
 
 const exportedOpenApiDocumentPath = 'docs/swagger/openapi.json';
 const jsonIndentation = 2;

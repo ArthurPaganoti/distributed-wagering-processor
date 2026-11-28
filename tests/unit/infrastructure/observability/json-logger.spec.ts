@@ -3,7 +3,7 @@ import {
   JsonLogger,
   type LogLevel,
 } from '../../../../infrastructure/observability/json-logger.js';
-import type { LogContextFields } from '../../../../src/core/application/ports/log-context.port.js';
+import type { LogContextFields } from '../../../../src/shared/application/ports/log-context.port.js';
 
 let lines: Record<string, unknown>[];
 let contextFields: LogContextFields;

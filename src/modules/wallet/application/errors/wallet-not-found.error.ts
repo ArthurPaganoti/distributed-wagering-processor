@@ -1,4 +1,4 @@
-import { ApplicationError } from '../../../../core/errors/application.error.js';
+import { ApplicationError } from '../../../../shared/errors/application.error.js';
 
 export class WalletNotFoundError extends ApplicationError {
   constructor(readonly walletId: string) {

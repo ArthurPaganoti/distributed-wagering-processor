@@ -18,16 +18,16 @@ import {
   walletFromRow,
   walletToRow,
 } from '../../../../../infrastructure/database/mappers/wallet.mapper.js';
-import { IntegrationEvent } from '../../../../../src/core/domain/events/integration-event.js';
-import { InboxMessage } from '../../../../../src/core/domain/inbox/inbox-message.js';
-import { Money } from '../../../../../src/core/domain/money/money.js';
-import { OutboxMessage } from '../../../../../src/core/domain/outbox/outbox-message.js';
-import { RejectionCode } from '../../../../../src/modules/wagering/domain/failure-code.js';
-import { WagerTransactionStatus } from '../../../../../src/modules/wagering/domain/wager-transaction-status.js';
-import { WagerTransaction } from '../../../../../src/modules/wagering/domain/wager-transaction.js';
-import { LedgerDirection } from '../../../../../src/modules/wallet/domain/ledger-direction.js';
-import { WalletLedgerEntry } from '../../../../../src/modules/wallet/domain/wallet-ledger-entry.js';
-import { Wallet } from '../../../../../src/modules/wallet/domain/wallet.js';
+import { IntegrationEvent } from '../../../../../src/integration/contracts/integration-event.js';
+import { InboxMessage } from '../../../../../src/integration/domain/inbox/inbox-message.js';
+import { OutboxMessage } from '../../../../../src/integration/domain/outbox/outbox-message.js';
+import { WagerTransaction } from '../../../../../src/modules/wagering/domain/entities/wager-transaction.js';
+import { RejectionCode } from '../../../../../src/modules/wagering/domain/value-objects/failure-code.js';
+import { WagerTransactionStatus } from '../../../../../src/modules/wagering/domain/value-objects/wager-transaction-status.js';
+import { WalletLedgerEntry } from '../../../../../src/modules/wallet/domain/entities/wallet-ledger-entry.js';
+import { Wallet } from '../../../../../src/modules/wallet/domain/entities/wallet.js';
+import { LedgerDirection } from '../../../../../src/modules/wallet/domain/value-objects/ledger-direction.js';
+import { Money } from '../../../../../src/shared/domain/money/money.js';
 
 function brl(amount: string): Money {
   return Money.from({ amount, currency: 'BRL' });

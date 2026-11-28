@@ -2,13 +2,13 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import request from 'supertest';
+import { RootModule } from '../../src/composition/root.module.js';
 import {
   type AuthorizationScope,
   authorizationScopes,
   type CallerIdentity,
   ProviderIdentityPort,
-} from '../../src/core/application/ports/provider-identity.port.js';
-import { RootModule } from '../../src/root.module.js';
+} from '../../src/shared/application/ports/provider-identity.port.js';
 import { migrateTestDatabase } from '../support/migrated-test-database.js';
 import { applyTestEnvironment } from '../support/test-environment.js';
 

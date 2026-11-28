@@ -6,8 +6,8 @@ import {
 import {
   TemporarilyUnavailableError,
   TemporaryFailureReason,
-} from '../../src/core/application/errors/temporarily-unavailable.error.js';
-import { errorCodeOf } from '../../src/core/errors/error-code-of.js';
+} from '../../src/shared/application/errors/temporarily-unavailable.error.js';
+import { errorCodeOf } from '../../src/shared/errors/error-code-of.js';
 
 const networkErrorCodes: ReadonlySet<string> = new Set([
   'ECONNREFUSED',

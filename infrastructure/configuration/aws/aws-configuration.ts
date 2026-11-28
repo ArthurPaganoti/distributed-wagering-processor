@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { WagerTransactionConsumerSettings } from '../../../src/modules/wagering/presentation/queue/wager-transaction-consumer.js';
+import type { WagerTransactionConsumerSettings } from '../../../src/modules/wagering/adapters/inbound/messaging/wager-transaction-consumer.js';
 import {
   boundedWholeNumber,
   configurationOrThrow,

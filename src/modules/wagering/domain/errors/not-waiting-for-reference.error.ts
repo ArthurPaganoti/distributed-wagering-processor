@@ -1,5 +1,5 @@
-import { DomainError } from '../../../../core/errors/domain.error.js';
-import type { WagerTransactionStatus } from '../wager-transaction-status.js';
+import { DomainError } from '../../../../shared/errors/domain.error.js';
+import type { WagerTransactionStatus } from '../value-objects/wager-transaction-status.js';
 
 export class NotWaitingForReferenceError extends DomainError {
   constructor(

@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'bun:test';
-import { Money } from '../../../../../src/core/domain/money/money.js';
 import { hashWagerTransactionPayload } from '../../../../../src/modules/wagering/application/hash-wager-transaction-payload.js';
 import {
   canonicalizeWagerTransactionPayload,
   type WagerTransactionPayload,
-} from '../../../../../src/modules/wagering/domain/wager-transaction-payload.js';
+} from '../../../../../src/modules/wagering/domain/value-objects/wager-transaction-payload.js';
+import { Money } from '../../../../../src/shared/domain/money/money.js';
 
 const payload: WagerTransactionPayload = {
   providerId: 'provider-a',

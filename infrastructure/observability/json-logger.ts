@@ -1,5 +1,5 @@
 import type { LoggerService } from '@nestjs/common';
-import type { LogContextFields } from '../../src/core/application/ports/log-context.port.js';
+import type { LogContextFields } from '../../src/shared/application/ports/log-context.port.js';
 
 export type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
 

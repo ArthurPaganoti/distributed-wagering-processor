@@ -15,8 +15,8 @@ import {
 import {
   type EventContext,
   IntegrationEvent,
-} from '../../../src/core/domain/events/integration-event.js';
-import { OutboxMessage } from '../../../src/core/domain/outbox/outbox-message.js';
+} from '../../../src/integration/contracts/integration-event.js';
+import { OutboxMessage } from '../../../src/integration/domain/outbox/outbox-message.js';
 import { WageringTestApplication } from '../../support/wagering-test-application.js';
 
 class SomethingHappened extends IntegrationEvent<{

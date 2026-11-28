@@ -1,5 +1,5 @@
 import type { LoggerService } from '@nestjs/common';
-import type { ProviderIdentityPort } from '../../src/core/application/ports/provider-identity.port.js';
+import type { ProviderIdentityPort } from '../../src/shared/application/ports/provider-identity.port.js';
 import type { ApplicationConfiguration } from '../configuration/application/application-configuration.js';
 import { DisabledProviderIdentityAdapter } from './disabled-provider-identity.adapter.js';
 import { AuthenticationDisabledInProductionError } from './errors/authentication-disabled-in-production.error.js';

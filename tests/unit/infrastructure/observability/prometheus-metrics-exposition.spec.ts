@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { Counter, Registry } from 'prom-client';
 import { PrometheusMetricsExposition } from '../../../../infrastructure/observability/prometheus-metrics-exposition.js';
-import { ReadMetricsUseCase } from '../../../../src/modules/health/application/use-cases/read-metrics.use-case.js';
+import { ReadMetricsUseCase } from '../../../../src/modules/operations/application/use-cases/read-metrics/read-metrics.use-case.js';
 
 describe('PrometheusMetricsExposition', () => {
   it('renders the registry in the prometheus text format with its content type', async () => {

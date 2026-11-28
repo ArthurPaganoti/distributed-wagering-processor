@@ -1,5 +1,5 @@
-import type { InboxRepositoryPort } from '../../../../core/application/ports/inbox-repository.port.js';
-import type { OutboxRepositoryPort } from '../../../../core/application/ports/outbox-repository.port.js';
+import type { InboxRepositoryPort } from '../../../../integration/application/ports/inbox-repository.port.js';
+import type { OutboxRepositoryPort } from '../../../../integration/application/ports/outbox-repository.port.js';
 import type { WalletRepositoryPort } from '../../../wallet/application/ports/wallet-repository.port.js';
 import type { WagerTransactionRepositoryPort } from './wager-transaction-repository.port.js';
 

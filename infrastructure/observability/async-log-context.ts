@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   type LogContextFields,
   LogContextPort,
-} from '../../src/core/application/ports/log-context.port.js';
+} from '../../src/shared/application/ports/log-context.port.js';
 
 const noFields: LogContextFields = {};
 

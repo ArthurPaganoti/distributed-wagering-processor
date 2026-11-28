@@ -1,5 +1,5 @@
 import type { InferEntity } from '@mikro-orm/postgresql';
-import { Wallet } from '../../../src/modules/wallet/domain/wallet.js';
+import { Wallet } from '../../../src/modules/wallet/domain/entities/wallet.js';
 import type { WalletRecord } from '../records/wallet.record.js';
 import { moneyFromColumns } from './money-columns.js';
 

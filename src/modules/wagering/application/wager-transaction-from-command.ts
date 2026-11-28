@@ -1,6 +1,6 @@
-import { WagerTransaction } from '../domain/wager-transaction.js';
+import { WagerTransaction } from '../domain/entities/wager-transaction.js';
 import { hashWagerTransactionPayload } from './hash-wager-transaction-payload.js';
-import type { SubmitWagerTransactionCommand } from './use-cases/submit-wager-transaction.use-case.js';
+import type { SubmitWagerTransactionCommand } from './use-cases/submit-wager-transaction/submit-wager-transaction.use-case.js';
 
 export function wagerTransactionFromCommand(
   command: SubmitWagerTransactionCommand,

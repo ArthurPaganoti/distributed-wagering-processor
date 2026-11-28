@@ -1,5 +1,5 @@
 import type { LoggerService } from '@nestjs/common';
-import type { PublishOutboxMessagesUseCase } from '../../src/core/application/use-cases/publish-outbox-messages.use-case.js';
+import type { PublishOutboxMessagesUseCase } from '../../src/integration/application/use-cases/publish-outbox-messages/publish-outbox-messages.use-case.js';
 import { PollingLoop } from '../system/polling-loop.js';
 
 const outboxPublisherLoopName = 'Outbox publisher';

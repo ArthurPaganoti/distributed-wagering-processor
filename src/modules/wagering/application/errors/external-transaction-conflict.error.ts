@@ -1,4 +1,4 @@
-import { ApplicationError } from '../../../../core/errors/application.error.js';
+import { ApplicationError } from '../../../../shared/errors/application.error.js';
 
 export class ExternalTransactionConflictError extends ApplicationError {
   constructor(

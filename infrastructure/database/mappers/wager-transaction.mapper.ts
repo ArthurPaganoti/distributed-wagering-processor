@@ -1,8 +1,8 @@
 import type { InferEntity } from '@mikro-orm/postgresql';
-import type { FailureCode } from '../../../src/modules/wagering/domain/failure-code.js';
-import type { WagerTransactionKind } from '../../../src/modules/wagering/domain/wager-transaction-kind.js';
-import type { WagerTransactionStatus } from '../../../src/modules/wagering/domain/wager-transaction-status.js';
-import { WagerTransaction } from '../../../src/modules/wagering/domain/wager-transaction.js';
+import { WagerTransaction } from '../../../src/modules/wagering/domain/entities/wager-transaction.js';
+import type { FailureCode } from '../../../src/modules/wagering/domain/value-objects/failure-code.js';
+import type { WagerTransactionKind } from '../../../src/modules/wagering/domain/value-objects/wager-transaction-kind.js';
+import type { WagerTransactionStatus } from '../../../src/modules/wagering/domain/value-objects/wager-transaction-status.js';
 import type { WagerTransactionRecord } from '../records/wager-transaction.record.js';
 import { moneyFromColumns, optionalMoneyFromColumns } from './money-columns.js';
 

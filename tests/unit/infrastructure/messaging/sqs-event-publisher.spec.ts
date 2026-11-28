@@ -8,7 +8,7 @@ import {
   maximumSqsBatchSize,
   SqsEventPublisher,
 } from '../../../../infrastructure/messaging/sqs-event-publisher.js';
-import { OutboxMessage } from '../../../../src/core/domain/outbox/outbox-message.js';
+import { OutboxMessage } from '../../../../src/integration/domain/outbox/outbox-message.js';
 import { rejectionOf } from '../../../support/rejection.js';
 
 function message(id: string): OutboxMessage {

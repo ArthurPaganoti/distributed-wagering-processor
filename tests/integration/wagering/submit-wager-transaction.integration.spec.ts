@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { Money } from '../../../src/core/domain/money/money.js';
 import { ExternalTransactionConflictError } from '../../../src/modules/wagering/application/errors/external-transaction-conflict.error.js';
 import { IdempotencyKeyConflictError } from '../../../src/modules/wagering/application/errors/idempotency-key-conflict.error.js';
-import type { SubmitWagerTransactionResult } from '../../../src/modules/wagering/application/use-cases/submit-wager-transaction.use-case.js';
-import { RejectionCode } from '../../../src/modules/wagering/domain/failure-code.js';
-import { WagerTransactionKind } from '../../../src/modules/wagering/domain/wager-transaction-kind.js';
-import { WagerTransactionStatus } from '../../../src/modules/wagering/domain/wager-transaction-status.js';
+import type { SubmitWagerTransactionResult } from '../../../src/modules/wagering/application/use-cases/submit-wager-transaction/submit-wager-transaction.use-case.js';
+import { RejectionCode } from '../../../src/modules/wagering/domain/value-objects/failure-code.js';
+import { WagerTransactionKind } from '../../../src/modules/wagering/domain/value-objects/wager-transaction-kind.js';
+import { WagerTransactionStatus } from '../../../src/modules/wagering/domain/value-objects/wager-transaction-status.js';
 import { WalletNotFoundError } from '../../../src/modules/wallet/application/errors/wallet-not-found.error.js';
-import type { Wallet } from '../../../src/modules/wallet/domain/wallet.js';
+import type { Wallet } from '../../../src/modules/wallet/domain/entities/wallet.js';
+import { Money } from '../../../src/shared/domain/money/money.js';
 import { rejectionOf } from '../../support/rejection.js';
 import {
   brl,

@@ -2,7 +2,7 @@ import {
   authorizationScopes,
   type CallerIdentity,
   ProviderIdentityPort,
-} from '../../src/core/application/ports/provider-identity.port.js';
+} from '../../src/shared/application/ports/provider-identity.port.js';
 
 export const trustedCallerSubject = 'trusted-caller';
 

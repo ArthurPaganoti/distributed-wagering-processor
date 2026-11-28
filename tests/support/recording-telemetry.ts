@@ -1,13 +1,13 @@
 import {
   type LogContextFields,
   LogContextPort,
-} from '../../src/core/application/ports/log-context.port.js';
+} from '../../src/shared/application/ports/log-context.port.js';
 import {
   type LockConflictCode,
   type RetrySource,
   TelemetryPort,
   type TransactionSubmission,
-} from '../../src/core/application/ports/telemetry.port.js';
+} from '../../src/shared/application/ports/telemetry.port.js';
 
 export class RecordingTelemetry extends TelemetryPort {
   submissions: TransactionSubmission[] = [];

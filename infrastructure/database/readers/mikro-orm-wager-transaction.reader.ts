@@ -1,6 +1,6 @@
 import type { MikroORM } from '@mikro-orm/postgresql';
 import { WagerTransactionReaderPort } from '../../../src/modules/wagering/application/ports/wager-transaction-reader.port.js';
-import type { WagerTransaction } from '../../../src/modules/wagering/domain/wager-transaction.js';
+import type { WagerTransaction } from '../../../src/modules/wagering/domain/entities/wager-transaction.js';
 import { wagerTransactionFromRow } from '../mappers/wager-transaction.mapper.js';
 import { readOnlyQuery, readOptions } from '../read-only-query.js';
 import { WagerTransactionRecord } from '../records/wager-transaction.record.js';

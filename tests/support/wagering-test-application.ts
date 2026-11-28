@@ -3,15 +3,15 @@ import { SQL } from 'bun';
 import { MikroOrmWageringUnitOfWork } from '../../infrastructure/database/mikro-orm-wagering-unit-of-work.js';
 import { SystemClock } from '../../infrastructure/system/system-clock.js';
 import { TimeOrderedIdentifierGenerator } from '../../infrastructure/system/time-ordered-identifier-generator.js';
-import { Money } from '../../src/core/domain/money/money.js';
 import { WagerTransactionProcessor } from '../../src/modules/wagering/application/services/wager-transaction-processor.js';
-import { OpenWalletUseCase } from '../../src/modules/wagering/application/use-cases/open-wallet.use-case.js';
+import { OpenWalletUseCase } from '../../src/modules/wagering/application/use-cases/open-wallet/open-wallet.use-case.js';
 import {
   type SubmitWagerTransactionCommand,
   SubmitWagerTransactionUseCase,
-} from '../../src/modules/wagering/application/use-cases/submit-wager-transaction.use-case.js';
-import { WagerTransactionKind } from '../../src/modules/wagering/domain/wager-transaction-kind.js';
-import type { Wallet } from '../../src/modules/wallet/domain/wallet.js';
+} from '../../src/modules/wagering/application/use-cases/submit-wager-transaction/submit-wager-transaction.use-case.js';
+import { WagerTransactionKind } from '../../src/modules/wagering/domain/value-objects/wager-transaction-kind.js';
+import type { Wallet } from '../../src/modules/wallet/domain/entities/wallet.js';
+import { Money } from '../../src/shared/domain/money/money.js';
 import { migrateTestDatabase } from './migrated-test-database.js';
 import { RecordingTelemetry } from './recording-telemetry.js';
 import { createTestObjectRelationalMapper } from './test-database.js';

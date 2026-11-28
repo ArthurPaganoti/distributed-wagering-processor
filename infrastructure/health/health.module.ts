@@ -1,12 +1,13 @@
 import { SQSClient } from '@aws-sdk/client-sqs';
 import { MikroORM } from '@mikro-orm/postgresql';
-import { Module } from '@nestjs/common';
-import { dependencyHealthChecksToken } from '../../src/modules/health/application/ports/dependency-health-check.port.js';
+import { Global, Module } from '@nestjs/common';
+import { dependencyHealthChecksToken } from '../../src/modules/operations/application/ports/dependency-health-check.port.js';
 import { AwsConfiguration } from '../configuration/aws/aws-configuration.js';
 import { DatabaseHealthCheck } from '../database/database-health-check.js';
 import { MessagingModule } from '../messaging/messaging.module.js';
 import { QueueHealthCheck } from '../messaging/queue-health-check.js';
 
+@Global()
 @Module({
   imports: [MessagingModule],
   providers: [

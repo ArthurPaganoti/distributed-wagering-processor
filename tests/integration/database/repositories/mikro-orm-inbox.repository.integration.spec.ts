@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { MikroOrmInboxRepository } from '../../../../infrastructure/database/repositories/mikro-orm-inbox.repository.js';
-import { InboxMessage } from '../../../../src/core/domain/inbox/inbox-message.js';
+import { InboxMessage } from '../../../../src/integration/domain/inbox/inbox-message.js';
 import { WageringTestApplication } from '../../../support/wagering-test-application.js';
 
 let application: WageringTestApplication;

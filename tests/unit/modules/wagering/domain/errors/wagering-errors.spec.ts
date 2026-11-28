@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'bun:test';
-import { Money } from '../../../../../../src/core/domain/money/money.js';
-import { DomainError } from '../../../../../../src/core/errors/domain.error.js';
 import { InvalidTransactionAmountError } from '../../../../../../src/modules/wagering/domain/errors/invalid-transaction-amount.error.js';
 import { InvalidTransactionStateError } from '../../../../../../src/modules/wagering/domain/errors/invalid-transaction-state.error.js';
 import { KindNotSubmittableError } from '../../../../../../src/modules/wagering/domain/errors/kind-not-submittable.error.js';
@@ -9,6 +7,8 @@ import { NotWaitingForReferenceError } from '../../../../../../src/modules/wager
 import { ReferenceNotAllowedError } from '../../../../../../src/modules/wagering/domain/errors/reference-not-allowed.error.js';
 import { ReferenceRequiredError } from '../../../../../../src/modules/wagering/domain/errors/reference-required.error.js';
 import { ReservedProviderError } from '../../../../../../src/modules/wagering/domain/errors/reserved-provider.error.js';
+import { Money } from '../../../../../../src/shared/domain/money/money.js';
+import { DomainError } from '../../../../../../src/shared/errors/domain.error.js';
 
 describe('InvalidTransactionStateError', () => {
   it('carries a stable code, the transaction and both statuses', () => {

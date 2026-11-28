@@ -10,7 +10,7 @@ import {
   it,
 } from 'bun:test';
 import request from 'supertest';
-import { RootModule } from '../../src/root.module.js';
+import { RootModule } from '../../src/composition/root.module.js';
 import { createTestObjectRelationalMapper } from '../support/test-database.js';
 import { applyTestEnvironment } from '../support/test-environment.js';
 

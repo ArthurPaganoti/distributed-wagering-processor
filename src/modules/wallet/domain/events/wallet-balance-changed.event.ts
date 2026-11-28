@@ -1,12 +1,12 @@
-import { InvalidEventSourceError } from '../../../../core/domain/events/errors/invalid-event-source.error.js';
+import { InvalidEventSourceError } from '../../../../integration/contracts/errors/invalid-event-source.error.js';
 import {
   type EventContext,
   IntegrationEvent,
-} from '../../../../core/domain/events/integration-event.js';
-import type { MoneyProps } from '../../../../core/domain/money/money.js';
-import type { LedgerDirection } from '../ledger-direction.js';
-import type { WalletLedgerEntry } from '../wallet-ledger-entry.js';
-import type { Wallet } from '../wallet.js';
+} from '../../../../integration/contracts/integration-event.js';
+import type { MoneyProps } from '../../../../shared/domain/money/money.js';
+import type { WalletLedgerEntry } from '../entities/wallet-ledger-entry.js';
+import type { Wallet } from '../entities/wallet.js';
+import type { LedgerDirection } from '../value-objects/ledger-direction.js';
 
 export interface WalletBalanceChangedData {
   readonly walletId: string;

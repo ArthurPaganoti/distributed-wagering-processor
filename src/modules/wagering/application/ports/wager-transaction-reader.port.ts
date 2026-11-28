@@ -1,4 +1,4 @@
-import type { WagerTransaction } from '../../domain/wager-transaction.js';
+import type { WagerTransaction } from '../../domain/entities/wager-transaction.js';
 
 export abstract class WagerTransactionReaderPort {
   abstract findById(

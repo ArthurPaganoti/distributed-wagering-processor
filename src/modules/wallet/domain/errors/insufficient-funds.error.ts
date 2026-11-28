@@ -1,5 +1,5 @@
-import type { Money } from '../../../../core/domain/money/money.js';
-import { DomainError } from '../../../../core/errors/domain.error.js';
+import type { Money } from '../../../../shared/domain/money/money.js';
+import { DomainError } from '../../../../shared/errors/domain.error.js';
 
 export class InsufficientFundsError extends DomainError {
   constructor(

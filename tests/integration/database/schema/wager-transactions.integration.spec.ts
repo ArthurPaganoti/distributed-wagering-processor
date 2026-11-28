@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import {
   InfrastructureFailureCode,
   RejectionCode,
-} from '../../../../src/modules/wagering/domain/failure-code.js';
-import { WagerTransactionKind } from '../../../../src/modules/wagering/domain/wager-transaction-kind.js';
-import { WagerTransactionStatus } from '../../../../src/modules/wagering/domain/wager-transaction-status.js';
+} from '../../../../src/modules/wagering/domain/value-objects/failure-code.js';
+import { WagerTransactionKind } from '../../../../src/modules/wagering/domain/value-objects/wager-transaction-kind.js';
+import { WagerTransactionStatus } from '../../../../src/modules/wagering/domain/value-objects/wager-transaction-status.js';
 import { migrateTestDatabase } from '../../../support/migrated-test-database.js';
 import {
   databaseError,

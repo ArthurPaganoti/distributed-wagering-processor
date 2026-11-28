@@ -4,7 +4,7 @@ import { OutboxPublisherLoop } from '../../../../infrastructure/messaging/outbox
 import type {
   OutboxPublicationResult,
   PublishOutboxMessagesUseCase,
-} from '../../../../src/core/application/use-cases/publish-outbox-messages.use-case.js';
+} from '../../../../src/integration/application/use-cases/publish-outbox-messages/publish-outbox-messages.use-case.js';
 
 function scriptedUseCase(results: OutboxPublicationResult[]) {
   let runs = 0;

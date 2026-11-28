@@ -13,7 +13,7 @@ import {
   QueueDecisionKind,
   type QueueMessageHandler,
   type ReceivedQueueMessage,
-} from '../../src/core/presentation/queue/queue-message-handler.js';
+} from '../../src/shared/adapters/inbound/messaging/queue-message-handler.js';
 
 export interface SqsQueuePollerSettings {
   readonly queueName: string;

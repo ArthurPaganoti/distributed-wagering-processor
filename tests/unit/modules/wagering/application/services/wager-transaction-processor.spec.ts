@@ -1,19 +1,19 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
-import { MoneyAmountOutOfRangeError } from '../../../../../../src/core/domain/money/errors/money-amount-out-of-range.error.js';
-import { Money } from '../../../../../../src/core/domain/money/money.js';
 import { WagerTransactionProcessor } from '../../../../../../src/modules/wagering/application/services/wager-transaction-processor.js';
-import { RejectionCode } from '../../../../../../src/modules/wagering/domain/failure-code.js';
-import {
-  WagerTransactionKind,
-  type WagerTransactionKind as Kind,
-} from '../../../../../../src/modules/wagering/domain/wager-transaction-kind.js';
-import { WagerTransactionStatus } from '../../../../../../src/modules/wagering/domain/wager-transaction-status.js';
 import {
   type CreateWagerTransactionProps,
   WagerTransaction,
-} from '../../../../../../src/modules/wagering/domain/wager-transaction.js';
-import { LedgerDirection } from '../../../../../../src/modules/wallet/domain/ledger-direction.js';
-import { Wallet } from '../../../../../../src/modules/wallet/domain/wallet.js';
+} from '../../../../../../src/modules/wagering/domain/entities/wager-transaction.js';
+import { RejectionCode } from '../../../../../../src/modules/wagering/domain/value-objects/failure-code.js';
+import {
+  WagerTransactionKind,
+  type WagerTransactionKind as Kind,
+} from '../../../../../../src/modules/wagering/domain/value-objects/wager-transaction-kind.js';
+import { WagerTransactionStatus } from '../../../../../../src/modules/wagering/domain/value-objects/wager-transaction-status.js';
+import { Wallet } from '../../../../../../src/modules/wallet/domain/entities/wallet.js';
+import { LedgerDirection } from '../../../../../../src/modules/wallet/domain/value-objects/ledger-direction.js';
+import { MoneyAmountOutOfRangeError } from '../../../../../../src/shared/domain/money/errors/money-amount-out-of-range.error.js';
+import { Money } from '../../../../../../src/shared/domain/money/money.js';
 import {
   FixedClock,
   InMemoryWageringStore,

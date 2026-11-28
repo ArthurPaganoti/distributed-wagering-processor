@@ -1,8 +1,8 @@
-import { sha256Of } from '../../../core/application/hashing/sha256-of.js';
+import { sha256Of } from '../../../shared/application/hashing/sha256-of.js';
 import {
   canonicalizeWagerTransactionPayload,
   type WagerTransactionPayload,
-} from '../domain/wager-transaction-payload.js';
+} from '../domain/value-objects/wager-transaction-payload.js';
 
 export function hashWagerTransactionPayload(
   payload: WagerTransactionPayload,

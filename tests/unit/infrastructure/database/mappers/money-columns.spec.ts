@@ -3,7 +3,7 @@ import {
   moneyFromColumns,
   optionalMoneyFromColumns,
 } from '../../../../../infrastructure/database/mappers/money-columns.js';
-import { Money } from '../../../../../src/core/domain/money/money.js';
+import { Money } from '../../../../../src/shared/domain/money/money.js';
 
 describe('moneyFromColumns', () => {
   it('rebuilds the money from the amount and currency columns', () => {

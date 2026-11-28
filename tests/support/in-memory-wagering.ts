@@ -1,13 +1,10 @@
-import { ClockPort } from '../../src/core/application/ports/clock.port.js';
-import { IdentifierGeneratorPort } from '../../src/core/application/ports/identifier-generator.port.js';
-import { InboxRepositoryPort } from '../../src/core/application/ports/inbox-repository.port.js';
-import { OutboxRepositoryPort } from '../../src/core/application/ports/outbox-repository.port.js';
+import { InboxRepositoryPort } from '../../src/integration/application/ports/inbox-repository.port.js';
+import { OutboxRepositoryPort } from '../../src/integration/application/ports/outbox-repository.port.js';
 import {
   InboxMessage,
   type InboxMessageState,
-} from '../../src/core/domain/inbox/inbox-message.js';
-import { Money } from '../../src/core/domain/money/money.js';
-import type { OutboxMessage } from '../../src/core/domain/outbox/outbox-message.js';
+} from '../../src/integration/domain/inbox/inbox-message.js';
+import type { OutboxMessage } from '../../src/integration/domain/outbox/outbox-message.js';
 import { ExternalTransactionConflictError } from '../../src/modules/wagering/application/errors/external-transaction-conflict.error.js';
 import { WagerTransactionReaderPort } from '../../src/modules/wagering/application/ports/wager-transaction-reader.port.js';
 import { WagerTransactionRepositoryPort } from '../../src/modules/wagering/application/ports/wager-transaction-repository.port.js';
@@ -15,12 +12,12 @@ import {
   type WageringRepositories,
   WageringUnitOfWorkPort,
 } from '../../src/modules/wagering/application/ports/wagering-unit-of-work.port.js';
-import { WagerTransactionKind } from '../../src/modules/wagering/domain/wager-transaction-kind.js';
-import { WagerTransactionStatus } from '../../src/modules/wagering/domain/wager-transaction-status.js';
 import {
   WagerTransaction,
   type WagerTransactionState,
-} from '../../src/modules/wagering/domain/wager-transaction.js';
+} from '../../src/modules/wagering/domain/entities/wager-transaction.js';
+import { WagerTransactionKind } from '../../src/modules/wagering/domain/value-objects/wager-transaction-kind.js';
+import { WagerTransactionStatus } from '../../src/modules/wagering/domain/value-objects/wager-transaction-status.js';
 import { ConcurrentWalletUpdateError } from '../../src/modules/wallet/application/errors/concurrent-wallet-update.error.js';
 import { WalletAlreadyExistsError } from '../../src/modules/wallet/application/errors/wallet-already-exists.error.js';
 import {
@@ -28,12 +25,15 @@ import {
   type WalletReconciliationTotals,
 } from '../../src/modules/wallet/application/ports/wallet-reader.port.js';
 import { WalletRepositoryPort } from '../../src/modules/wallet/application/ports/wallet-repository.port.js';
-import { LedgerDirection } from '../../src/modules/wallet/domain/ledger-direction.js';
-import type { WalletLedgerEntry } from '../../src/modules/wallet/domain/wallet-ledger-entry.js';
+import type { WalletLedgerEntry } from '../../src/modules/wallet/domain/entities/wallet-ledger-entry.js';
 import {
   Wallet,
   type WalletState,
-} from '../../src/modules/wallet/domain/wallet.js';
+} from '../../src/modules/wallet/domain/entities/wallet.js';
+import { LedgerDirection } from '../../src/modules/wallet/domain/value-objects/ledger-direction.js';
+import { ClockPort } from '../../src/shared/application/ports/clock.port.js';
+import { IdentifierGeneratorPort } from '../../src/shared/application/ports/identifier-generator.port.js';
+import { Money } from '../../src/shared/domain/money/money.js';
 
 export class FixedClock extends ClockPort {
   constructor(private current: Date) {

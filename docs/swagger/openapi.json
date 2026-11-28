@@ -221,245 +221,6 @@
         ]
       }
     },
-    "/wallets/{walletId}": {
-      "get": {
-        "description": "Devolve o saldo atual e a versão da wallet.",
-        "operationId": "WalletsController_find",
-        "parameters": [
-          {
-            "name": "x-correlation-id",
-            "in": "header",
-            "description": "Liga os logs e os eventos deste pedido. Quando não vem, a API gera um e devolve no mesmo header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "walletId",
-            "required": true,
-            "in": "path",
-            "description": "Id da wallet, em UUID",
-            "schema": {}
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "A wallet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WalletResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "O id não é um UUID (INVALID_REQUEST)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "A wallet não existe (WALLET_NOT_FOUND)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Falha passageira de infraestrutura (TEMPORARILY_UNAVAILABLE). Pode reenviar o mesmo pedido depois do tempo do header Retry-After",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Consulta uma wallet",
-        "tags": [
-          "wallets"
-        ]
-      }
-    },
-    "/wallets/{walletId}/ledger": {
-      "get": {
-        "description": "Devolve os lançamentos do mais antigo para o mais novo, em páginas. O cursor é opaco e estável: como os lançamentos nunca mudam, a mesma página sempre traz os mesmos lançamentos.",
-        "operationId": "WalletsController_ledger",
-        "parameters": [
-          {
-            "name": "x-correlation-id",
-            "in": "header",
-            "description": "Liga os logs e os eventos deste pedido. Quando não vem, a API gera um e devolve no mesmo header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "description": "Quantos lançamentos por página, de 1 a 100. O padrão é 50",
-            "schema": {}
-          },
-          {
-            "name": "cursor",
-            "required": false,
-            "in": "query",
-            "description": "O nextCursor da página anterior. Sem ele, a lista começa do início",
-            "schema": {}
-          },
-          {
-            "name": "walletId",
-            "required": true,
-            "in": "path",
-            "description": "Id da wallet, em UUID",
-            "schema": {}
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Uma página do ledger",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LedgerPageResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "O id não é um UUID, o limit está fora do intervalo (INVALID_REQUEST) ou o cursor não foi gerado pela API (INVALID_CURSOR)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "A wallet não existe (WALLET_NOT_FOUND)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Falha passageira de infraestrutura (TEMPORARILY_UNAVAILABLE). Pode reenviar o mesmo pedido depois do tempo do header Retry-After",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Lista o ledger de uma wallet",
-        "tags": [
-          "wallets"
-        ]
-      }
-    },
-    "/wallets/{walletId}/reconciliation": {
-      "post": {
-        "description": "Compara o saldo gravado com o saldo reconstruído pelo ledger, numa única leitura do banco, sem travar a wallet. Uma divergência não é corrigida: ela volta com consistent false, vai para o log e soma na métrica wallet_reconciliation_divergences_total.",
-        "operationId": "WalletsController_reconcile",
-        "parameters": [
-          {
-            "name": "x-correlation-id",
-            "in": "header",
-            "description": "Liga os logs e os eventos deste pedido. Quando não vem, a API gera um e devolve no mesmo header",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "walletId",
-            "required": true,
-            "in": "path",
-            "description": "Id da wallet, em UUID",
-            "schema": {}
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "O resultado da conferência, consistente ou não. Uma divergência também responde 200, com consistent false",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WalletReconciliationResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "O id não é um UUID (INVALID_REQUEST)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "A wallet não existe (WALLET_NOT_FOUND)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Falha passageira de infraestrutura (TEMPORARILY_UNAVAILABLE). Pode reenviar o mesmo pedido depois do tempo do header Retry-After",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Confere o saldo de uma wallet com o ledger",
-        "tags": [
-          "wallets"
-        ]
-      }
-    },
     "/wagering/transactions": {
       "post": {
         "description": "Aplica a operação do provedor numa única transação SQL: trava a wallet, registra a idempotency key, aplica as regras e grava o saldo, o ledger e os eventos. Um pedido igual a um já processado devolve o resultado original, com idempotentReplay true. O status HTTP diz o que aconteceu, sem precisar ler a mensagem.",
@@ -850,6 +611,245 @@
           "wagering"
         ]
       }
+    },
+    "/wallets/{walletId}": {
+      "get": {
+        "description": "Devolve o saldo atual e a versão da wallet.",
+        "operationId": "WalletsController_find",
+        "parameters": [
+          {
+            "name": "x-correlation-id",
+            "in": "header",
+            "description": "Liga os logs e os eventos deste pedido. Quando não vem, a API gera um e devolve no mesmo header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "walletId",
+            "required": true,
+            "in": "path",
+            "description": "Id da wallet, em UUID",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A wallet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "O id não é um UUID (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A wallet não existe (WALLET_NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Falha passageira de infraestrutura (TEMPORARILY_UNAVAILABLE). Pode reenviar o mesmo pedido depois do tempo do header Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Consulta uma wallet",
+        "tags": [
+          "wallets"
+        ]
+      }
+    },
+    "/wallets/{walletId}/ledger": {
+      "get": {
+        "description": "Devolve os lançamentos do mais antigo para o mais novo, em páginas. O cursor é opaco e estável: como os lançamentos nunca mudam, a mesma página sempre traz os mesmos lançamentos.",
+        "operationId": "WalletsController_ledger",
+        "parameters": [
+          {
+            "name": "x-correlation-id",
+            "in": "header",
+            "description": "Liga os logs e os eventos deste pedido. Quando não vem, a API gera um e devolve no mesmo header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Quantos lançamentos por página, de 1 a 100. O padrão é 50",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "O nextCursor da página anterior. Sem ele, a lista começa do início",
+            "schema": {}
+          },
+          {
+            "name": "walletId",
+            "required": true,
+            "in": "path",
+            "description": "Id da wallet, em UUID",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Uma página do ledger",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "O id não é um UUID, o limit está fora do intervalo (INVALID_REQUEST) ou o cursor não foi gerado pela API (INVALID_CURSOR)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A wallet não existe (WALLET_NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Falha passageira de infraestrutura (TEMPORARILY_UNAVAILABLE). Pode reenviar o mesmo pedido depois do tempo do header Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Lista o ledger de uma wallet",
+        "tags": [
+          "wallets"
+        ]
+      }
+    },
+    "/wallets/{walletId}/reconciliation": {
+      "post": {
+        "description": "Compara o saldo gravado com o saldo reconstruído pelo ledger, numa única leitura do banco, sem travar a wallet. Uma divergência não é corrigida: ela volta com consistent false, vai para o log e soma na métrica wallet_reconciliation_divergences_total.",
+        "operationId": "WalletsController_reconcile",
+        "parameters": [
+          {
+            "name": "x-correlation-id",
+            "in": "header",
+            "description": "Liga os logs e os eventos deste pedido. Quando não vem, a API gera um e devolve no mesmo header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "walletId",
+            "required": true,
+            "in": "path",
+            "description": "Id da wallet, em UUID",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "O resultado da conferência, consistente ou não. Uma divergência também responde 200, com consistent false",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletReconciliationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "O id não é um UUID (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A wallet não existe (WALLET_NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Falha passageira de infraestrutura (TEMPORARILY_UNAVAILABLE). Pode reenviar o mesmo pedido depois do tempo do header Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confere o saldo de uma wallet com o ledger",
+        "tags": [
+          "wallets"
+        ]
+      }
     }
   },
   "info": {
@@ -1028,148 +1028,6 @@
           "playerId",
           "balance",
           "version"
-        ]
-      },
-      "LedgerEntryResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "Id do lançamento",
-            "example": "0192f2a0-1111-7aaa-8bbb-0123456789ab"
-          },
-          "transactionId": {
-            "type": "string",
-            "description": "A transação que causou o movimento",
-            "example": "0192f298-345e-7e38-af88-e43f851a819d"
-          },
-          "direction": {
-            "type": "string",
-            "description": "Para que lado o saldo andou",
-            "enum": [
-              "DEBIT",
-              "CREDIT"
-            ],
-            "example": "DEBIT"
-          },
-          "money": {
-            "description": "Valor do movimento",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MoneyResponse"
-              }
-            ]
-          },
-          "balanceBefore": {
-            "description": "Saldo antes do movimento",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MoneyResponse"
-              }
-            ]
-          },
-          "balanceAfter": {
-            "description": "Saldo depois do movimento",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MoneyResponse"
-              }
-            ]
-          },
-          "walletVersion": {
-            "type": "number",
-            "description": "Versão da wallet depois do movimento",
-            "example": 2
-          },
-          "createdAt": {
-            "type": "string",
-            "description": "Quando o movimento aconteceu, em ISO-8601",
-            "example": "2026-11-28T15:00:00.000Z"
-          }
-        },
-        "required": [
-          "id",
-          "transactionId",
-          "direction",
-          "money",
-          "balanceBefore",
-          "balanceAfter",
-          "walletVersion",
-          "createdAt"
-        ]
-      },
-      "LedgerPageResponse": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "description": "Os lançamentos, do mais antigo para o mais novo",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LedgerEntryResponse"
-            }
-          },
-          "nextCursor": {
-            "type": "string",
-            "description": "Cursor da próxima página, para mandar no parâmetro cursor. É null na última página",
-            "nullable": true,
-            "example": "eyJhZnRlcldhbGxldFZlcnNpb24iOjUwfQ"
-          }
-        },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
-      },
-      "WalletReconciliationResponse": {
-        "type": "object",
-        "properties": {
-          "walletId": {
-            "type": "string",
-            "description": "Id da wallet conferida",
-            "example": "0192f291-27dd-7d3f-8071-5f8685deef37"
-          },
-          "storedBalance": {
-            "description": "O saldo gravado na wallet",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MoneyResponse"
-              }
-            ]
-          },
-          "calculatedBalance": {
-            "description": "O saldo reconstruído pelo ledger: a soma dos créditos menos a soma dos débitos",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MoneyResponse"
-              }
-            ]
-          },
-          "difference": {
-            "description": "O saldo gravado menos o calculado. Zero quando a wallet está consistente",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MoneyResponse"
-              }
-            ]
-          },
-          "consistent": {
-            "type": "boolean",
-            "description": "Se o saldo gravado é igual ao reconstruído pelo ledger. Uma divergência não é corrigida: ela vai para o log e para a métrica",
-            "example": true
-          },
-          "checkedEntries": {
-            "type": "number",
-            "description": "Quantos lançamentos do ledger entraram na conta",
-            "example": 42
-          }
-        },
-        "required": [
-          "walletId",
-          "storedBalance",
-          "calculatedBalance",
-          "difference",
-          "consistent",
-          "checkedEntries"
         ]
       },
       "SubmitWagerTransactionResponse": {
@@ -1378,6 +1236,148 @@
           "balance",
           "createdAt",
           "processedAt"
+        ]
+      },
+      "LedgerEntryResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Id do lançamento",
+            "example": "0192f2a0-1111-7aaa-8bbb-0123456789ab"
+          },
+          "transactionId": {
+            "type": "string",
+            "description": "A transação que causou o movimento",
+            "example": "0192f298-345e-7e38-af88-e43f851a819d"
+          },
+          "direction": {
+            "type": "string",
+            "description": "Para que lado o saldo andou",
+            "enum": [
+              "DEBIT",
+              "CREDIT"
+            ],
+            "example": "DEBIT"
+          },
+          "money": {
+            "description": "Valor do movimento",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "balanceBefore": {
+            "description": "Saldo antes do movimento",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "balanceAfter": {
+            "description": "Saldo depois do movimento",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "walletVersion": {
+            "type": "number",
+            "description": "Versão da wallet depois do movimento",
+            "example": 2
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "Quando o movimento aconteceu, em ISO-8601",
+            "example": "2026-11-28T15:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "transactionId",
+          "direction",
+          "money",
+          "balanceBefore",
+          "balanceAfter",
+          "walletVersion",
+          "createdAt"
+        ]
+      },
+      "LedgerPageResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "Os lançamentos, do mais antigo para o mais novo",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LedgerEntryResponse"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Cursor da próxima página, para mandar no parâmetro cursor. É null na última página",
+            "nullable": true,
+            "example": "eyJhZnRlcldhbGxldFZlcnNpb24iOjUwfQ"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "WalletReconciliationResponse": {
+        "type": "object",
+        "properties": {
+          "walletId": {
+            "type": "string",
+            "description": "Id da wallet conferida",
+            "example": "0192f291-27dd-7d3f-8071-5f8685deef37"
+          },
+          "storedBalance": {
+            "description": "O saldo gravado na wallet",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "calculatedBalance": {
+            "description": "O saldo reconstruído pelo ledger: a soma dos créditos menos a soma dos débitos",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "difference": {
+            "description": "O saldo gravado menos o calculado. Zero quando a wallet está consistente",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "consistent": {
+            "type": "boolean",
+            "description": "Se o saldo gravado é igual ao reconstruído pelo ledger. Uma divergência não é corrigida: ela vai para o log e para a métrica",
+            "example": true
+          },
+          "checkedEntries": {
+            "type": "number",
+            "description": "Quantos lançamentos do ledger entraram na conta",
+            "example": 42
+          }
+        },
+        "required": [
+          "walletId",
+          "storedBalance",
+          "calculatedBalance",
+          "difference",
+          "consistent",
+          "checkedEntries"
         ]
       }
     }

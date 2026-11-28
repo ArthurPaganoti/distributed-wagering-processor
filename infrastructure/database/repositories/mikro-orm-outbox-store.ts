@@ -2,8 +2,8 @@ import type { MikroORM } from '@mikro-orm/postgresql';
 import {
   type OutboxClaim,
   OutboxStorePort,
-} from '../../../src/core/application/ports/outbox-store.port.js';
-import { OutboxMessage } from '../../../src/core/domain/outbox/outbox-message.js';
+} from '../../../src/integration/application/ports/outbox-store.port.js';
+import { OutboxMessage } from '../../../src/integration/domain/outbox/outbox-message.js';
 import { translateTransientFailure } from '../translate-transient-failure.js';
 
 type TimestampColumn = Date | string;

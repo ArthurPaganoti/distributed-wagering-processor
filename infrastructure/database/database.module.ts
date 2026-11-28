@@ -1,6 +1,6 @@
 import { MikroOrmModule } from '@mikro-orm/nestjs';
 import { MikroORM, PostgreSqlDriver } from '@mikro-orm/postgresql';
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { WagerTransactionReaderPort } from '../../src/modules/wagering/application/ports/wager-transaction-reader.port.js';
 import { WageringUnitOfWorkPort } from '../../src/modules/wagering/application/ports/wagering-unit-of-work.port.js';
 import { WalletReaderPort } from '../../src/modules/wallet/application/ports/wallet-reader.port.js';
@@ -10,6 +10,7 @@ import { createMikroOrmOptions } from './mikro-orm.options.js';
 import { MikroOrmWagerTransactionReader } from './readers/mikro-orm-wager-transaction.reader.js';
 import { MikroOrmWalletReader } from './readers/mikro-orm-wallet.reader.js';
 
+@Global()
 @Module({
   imports: [
     MikroOrmModule.forRootAsync({

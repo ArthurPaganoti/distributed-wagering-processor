@@ -1,4 +1,4 @@
-import { DomainError } from '../../../../core/errors/domain.error.js';
+import { DomainError } from '../../../../shared/errors/domain.error.js';
 
 export class ReservedProviderError extends DomainError {
   constructor(readonly providerId: string) {

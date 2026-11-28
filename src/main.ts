@@ -2,8 +2,8 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { ApplicationConfiguration } from '../infrastructure/configuration/application/application-configuration.js';
 import { JsonLogger } from '../infrastructure/observability/json-logger.js';
-import { serveOpenApiDocument } from './core/presentation/http/openapi/openapi-document.js';
-import { RootModule } from './root.module.js';
+import { RootModule } from './composition/root.module.js';
+import { serveOpenApiDocument } from './shared/adapters/inbound/http/openapi/openapi-document.js';
 
 async function bootstrap() {
   const application = await NestFactory.create(RootModule, {

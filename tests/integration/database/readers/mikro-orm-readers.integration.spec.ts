@@ -4,10 +4,10 @@ import { DatabaseConfiguration } from '../../../../infrastructure/configuration/
 import { createMikroOrmOptions } from '../../../../infrastructure/database/mikro-orm.options.js';
 import { MikroOrmWagerTransactionReader } from '../../../../infrastructure/database/readers/mikro-orm-wager-transaction.reader.js';
 import { MikroOrmWalletReader } from '../../../../infrastructure/database/readers/mikro-orm-wallet.reader.js';
-import { TemporarilyUnavailableError } from '../../../../src/core/application/errors/temporarily-unavailable.error.js';
-import { WagerTransactionKind } from '../../../../src/modules/wagering/domain/wager-transaction-kind.js';
-import { WagerTransactionStatus } from '../../../../src/modules/wagering/domain/wager-transaction-status.js';
-import { LedgerDirection } from '../../../../src/modules/wallet/domain/ledger-direction.js';
+import { WagerTransactionKind } from '../../../../src/modules/wagering/domain/value-objects/wager-transaction-kind.js';
+import { WagerTransactionStatus } from '../../../../src/modules/wagering/domain/value-objects/wager-transaction-status.js';
+import { LedgerDirection } from '../../../../src/modules/wallet/domain/value-objects/ledger-direction.js';
+import { TemporarilyUnavailableError } from '../../../../src/shared/application/errors/temporarily-unavailable.error.js';
 import { rejectionOf } from '../../../support/rejection.js';
 import { testEnvironment } from '../../../support/test-environment.js';
 import {

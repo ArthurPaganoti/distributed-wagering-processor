@@ -9,11 +9,11 @@ import {
   it,
 } from 'bun:test';
 import request from 'supertest';
+import { RootModule } from '../../src/composition/root.module.js';
 import {
   type CallerIdentity,
   ProviderIdentityPort,
-} from '../../src/core/application/ports/provider-identity.port.js';
-import { RootModule } from '../../src/root.module.js';
+} from '../../src/shared/application/ports/provider-identity.port.js';
 import { createTestObjectRelationalMapper } from '../support/test-database.js';
 import { applyTestEnvironment } from '../support/test-environment.js';
 

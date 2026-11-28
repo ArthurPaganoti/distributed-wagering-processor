@@ -10,11 +10,11 @@ import {
   it,
 } from 'bun:test';
 import request from 'supertest';
+import { RootModule } from '../../src/composition/root.module.js';
 import {
   createOpenApiDocument,
   serveOpenApiDocument,
-} from '../../src/core/presentation/http/openapi/openapi-document.js';
-import { RootModule } from '../../src/root.module.js';
+} from '../../src/shared/adapters/inbound/http/openapi/openapi-document.js';
 import { createTestObjectRelationalMapper } from '../support/test-database.js';
 import {
   applyTestEnvironment,

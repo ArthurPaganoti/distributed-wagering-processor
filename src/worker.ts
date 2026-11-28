@@ -6,7 +6,7 @@ import { OutboxPublisherLoop } from '../infrastructure/messaging/outbox-publishe
 import { SqsQueuePoller } from '../infrastructure/messaging/sqs-queue-poller.js';
 import { JsonLogger } from '../infrastructure/observability/json-logger.js';
 import { PendingReferenceRetryLoop } from '../infrastructure/scheduling/pending-reference-retry-loop.js';
-import { WorkerModule } from './worker.module.js';
+import { WorkerModule } from './composition/worker.module.js';
 
 const shutdownSignals = ['SIGTERM', 'SIGINT'] as const;
 const cleanExitCode = 0;

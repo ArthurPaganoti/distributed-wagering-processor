@@ -1,6 +1,6 @@
-import type { Money } from '../../../../core/domain/money/money.js';
-import type { WalletLedgerEntry } from '../../domain/wallet-ledger-entry.js';
-import type { Wallet } from '../../domain/wallet.js';
+import type { Money } from '../../../../shared/domain/money/money.js';
+import type { WalletLedgerEntry } from '../../domain/entities/wallet-ledger-entry.js';
+import type { Wallet } from '../../domain/entities/wallet.js';
 
 export interface WalletReconciliationTotals {
   readonly storedBalance: Money;

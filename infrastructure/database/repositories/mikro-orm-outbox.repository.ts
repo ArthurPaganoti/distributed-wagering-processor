@@ -1,6 +1,6 @@
 import type { EntityManager } from '@mikro-orm/postgresql';
-import { OutboxRepositoryPort } from '../../../src/core/application/ports/outbox-repository.port.js';
-import type { OutboxMessage } from '../../../src/core/domain/outbox/outbox-message.js';
+import { OutboxRepositoryPort } from '../../../src/integration/application/ports/outbox-repository.port.js';
+import type { OutboxMessage } from '../../../src/integration/domain/outbox/outbox-message.js';
 import { outboxMessageToRow } from '../mappers/outbox-message.mapper.js';
 import { OutboxMessageRecord } from '../records/outbox-message.record.js';
 

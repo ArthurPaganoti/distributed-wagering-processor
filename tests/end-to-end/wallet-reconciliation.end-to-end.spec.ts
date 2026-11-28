@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing';
 import { SQL } from 'bun';
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import request from 'supertest';
-import { RootModule } from '../../src/root.module.js';
+import { RootModule } from '../../src/composition/root.module.js';
 import { migrateTestDatabase } from '../support/migrated-test-database.js';
 import {
   applyTestEnvironment,

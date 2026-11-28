@@ -1,11 +1,11 @@
 import type { MikroORM } from '@mikro-orm/postgresql';
-import { Money } from '../../../src/core/domain/money/money.js';
 import {
   WalletReaderPort,
   type WalletReconciliationTotals,
 } from '../../../src/modules/wallet/application/ports/wallet-reader.port.js';
-import type { WalletLedgerEntry } from '../../../src/modules/wallet/domain/wallet-ledger-entry.js';
-import type { Wallet } from '../../../src/modules/wallet/domain/wallet.js';
+import type { WalletLedgerEntry } from '../../../src/modules/wallet/domain/entities/wallet-ledger-entry.js';
+import type { Wallet } from '../../../src/modules/wallet/domain/entities/wallet.js';
+import { Money } from '../../../src/shared/domain/money/money.js';
 import { walletLedgerEntryFromRow } from '../mappers/wallet-ledger-entry.mapper.js';
 import { walletFromRow } from '../mappers/wallet.mapper.js';
 import { readOnlyQuery, readOptions } from '../read-only-query.js';

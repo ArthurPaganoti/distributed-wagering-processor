@@ -14,7 +14,7 @@ import {
 import {
   TemporarilyUnavailableError,
   TemporaryFailureReason,
-} from '../../../../src/core/application/errors/temporarily-unavailable.error.js';
+} from '../../../../src/shared/application/errors/temporarily-unavailable.error.js';
 import { rejectionOf } from '../../../support/rejection.js';
 
 function withCode(code: unknown): Error {
