@@ -109,11 +109,29 @@ A referência precisa ser do mesmo provedor, jogador, wallet e rodada, ter um ti
 moeda e, nas reversões, o mesmo valor. Toda rejeição carrega um código estável, e uma referência só
 pode ser revertida uma vez, por qualquer tipo de reversão. Essa é uma interpretação mais estrita
 que a do desafio, para impedir que um `REFUND` e um `ROLLBACK` da mesma aposta creditem duas vezes.
+Essa regra vai ser garantida por um índice único no banco, que chega com as tabelas.
 
 A transação guarda o saldo observado, para o replay devolver o resultado original sem recalcular.
 O hash de idempotência sai de um JSON canônico só com os campos de negócio, com as chaves ordenadas.
 
 Detalhes: [docs/architecture/wager-transaction.md](docs/architecture/wager-transaction.md)
+
+## Eventos de integração
+
+Todo evento herda de `IntegrationEvent<T>`, uma base no `core/` com o envelope do desafio:
+`eventId`, `eventType`, `version`, `aggregateId`, `correlationId`, `causationId`, `occurredAt` e
+`data`. O tipo e a versão ficam na própria subclasse, e um evento só nasce pela factory `from`.
+
+Os quatro eventos são `WalletBalanceChanged` (no contexto da wallet), `WagerTransactionProcessed`,
+`WagerTransactionRejected` e `WagerTransactionPendingReference` (no contexto das apostas). O
+`data` é JSON estável: dinheiro como string decimal, datas em ISO-8601 e campos opcionais como
+`null`.
+
+Cada factory confere a origem: só sai evento de processada de uma transação `PROCESSED`, e o
+`WalletBalanceChanged` só sai do lançamento mais recente da wallet. A entrega, que chega com a
+outbox, vai ser "pelo menos uma vez", e o consumidor descarta duplicatas pelo `eventId`.
+
+Detalhes: [docs/architecture/integration-events.md](docs/architecture/integration-events.md)
 
 ## Configuração
 

@@ -63,7 +63,8 @@ recusados, e somar mil vezes `"0.01"` dá exatamente `"10.00"`.
 O `Money` é imutável: toda operação devolve uma instância nova, e a original nunca muda.
 
 Resultados negativos são possíveis por dentro, por exemplo saldo menos aposta. Quem garante que o
-saldo nunca fica negativo é a wallet, e o banco, com uma constraint.
+saldo nunca fica negativo é a wallet e, quando as tabelas chegarem, também o banco, com uma
+constraint.
 
 ## Como vai para o banco
 

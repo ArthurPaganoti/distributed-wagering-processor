@@ -1,0 +1,96 @@
+# Eventos de integração
+
+Um evento de integração avisa o mundo de fora que algo aconteceu: uma transação foi processada,
+rejeitada ou ficou esperando a referência, ou o saldo de uma wallet mudou. Os eventos vão ser
+gravados na outbox na mesma transação SQL da alteração e publicados na fila
+`wagering-events.fifo` depois do commit.
+
+## O envelope
+
+A base fica em `src/core/domain/events/integration-event.ts`, porque os dois contextos usam. É uma
+classe abstrata, `IntegrationEvent<T>`, com uma subclasse concreta por evento, como o desafio pede.
+
+| Campo | O que guarda |
+|---|---|
+| `eventId` | Identificador único do evento. O consumidor usa esse campo para descartar duplicatas |
+| `eventType` | O nome do evento, definido na própria subclasse |
+| `version` | A versão do formato do `data`, também definida na subclasse |
+| `aggregateId` | O id da wallet ou da transação que originou o evento |
+| `correlationId` | Liga todos os eventos e logs de um mesmo pedido do provedor |
+| `causationId` | O que causou o evento, como o `messageId` da fila. É opcional |
+| `occurredAt` | Quando aconteceu |
+| `data` | Os dados do evento |
+
+O `eventType` e a `version` ficam no tipo de cada evento, e não numa string solta onde o evento é
+criado. Assim, não há como escrever o nome errado.
+
+O construtor é protegido: um evento só nasce pela factory `from` da sua subclasse. O `toJSON`
+devolve o envelope que vai para a outbox, com a data em ISO-8601. Quando não existe `causationId`,
+o campo fica fora do envelope.
+
+## Os quatro eventos
+
+| Evento | Onde fica | Quando | Origem |
+|---|---|---|---|
+| `WalletBalanceChanged` | `wallet/domain/events/` | Só quando o saldo muda | A wallet e o lançamento do ledger |
+| `WagerTransactionProcessed` | `wagering/domain/events/` | Toda transação aplicada, inclusive `LOSS` | Uma transação `PROCESSED` |
+| `WagerTransactionRejected` | `wagering/domain/events/` | Rejeição por regra de negócio | Uma transação `REJECTED` |
+| `WagerTransactionPendingReference` | `wagering/domain/events/` | Quando a referência ainda não chegou | Uma transação `PENDING_REFERENCE` |
+
+Cada evento fica no contexto dono da informação. O `WalletBalanceChanged` é da wallet, e os outros
+três são das apostas.
+
+### Dados de cada evento
+
+Os três eventos de transação levam os mesmos dados de identificação: `transactionId`, `providerId`,
+`externalTransactionId`, `walletId`, `playerId`, `roundId`, `gameId`, `kind`, `money` e
+`referenceExternalTransactionId`. Além disso:
+
+| Evento | Dados a mais |
+|---|---|
+| `WagerTransactionProcessed` | `referenceTransactionId`, `balance` (o saldo observado) e `processedAt` |
+| `WagerTransactionRejected` | `failureCode` e `balance`, quando existir |
+| `WagerTransactionPendingReference` | Nada |
+
+O `WalletBalanceChanged` leva os dados do modelo do desafio: `walletId`, `transactionId`,
+`direction`, `money`, `balanceBefore`, `balanceAfter` e `walletVersion`.
+
+## JSON estável
+
+O desafio pede que o `data` seja JSON estável e versionável. Por isso:
+
+- dinheiro vai sempre como `MoneyProps` (`{ "amount": "25.00", "currency": "BRL" }`), nunca como
+  instância de `Money`;
+- datas vão como texto ISO-8601;
+- campos opcionais vão como `null`, e não somem do JSON. O formato de um evento nunca muda de uma
+  publicação para outra.
+
+Se o formato de um evento precisar mudar, a `version` sobe, e os consumidores sabem qual formato
+esperar.
+
+## O evento sempre bate com o estado
+
+Cada factory confere a origem antes de criar o evento. Se a origem não servir, lança
+`InvalidEventSourceError` (`INVALID_EVENT_SOURCE`), que é erro de programação:
+
+| Evento | Conferência |
+|---|---|
+| `WalletBalanceChanged` | O lançamento é da mesma wallet e é a mudança mais recente dela (`walletVersion` igual à versão da wallet) |
+| `WagerTransactionProcessed` | A transação está `PROCESSED` e tem o saldo observado e a hora gravados |
+| `WagerTransactionRejected` | A transação está `REJECTED` e tem um código de negócio |
+| `WagerTransactionPendingReference` | A transação está `PENDING_REFERENCE` |
+
+Assim, não há como publicar "transação processada" para uma transação que foi rejeitada, nem um
+`WalletBalanceChanged` com um saldo antigo.
+
+## Entrega
+
+A publicação vai ser "pelo menos uma vez": se o processo morrer entre publicar e marcar como
+publicado, o evento sai de novo. O consumidor descarta a duplicata pelo `eventId`. O publisher vai
+usar o mesmo `eventId` como `MessageDeduplicationId` da fila de eventos, o que remove duplicatas
+dentro da janela de cinco minutos do SQS FIFO.
+
+## O que vem depois
+
+Este passo é só o domínio. A tabela da outbox, o `OutboxMessage` e o worker que publica os eventos
+com vários publishers ao mesmo tempo chegam junto com o caso de uso de submissão e com o worker.

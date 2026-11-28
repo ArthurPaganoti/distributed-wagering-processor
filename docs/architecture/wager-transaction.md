@@ -106,11 +106,14 @@ esperar ou rejeitar com um código. As conferências seguem esta ordem:
 O dono é conferido primeiro de propósito: uma transação de outro jogador nunca deve revelar nada
 sobre ela, nem o tipo.
 
-Dois casos ficam fora do domínio, porque dependem de consultar o banco:
+Dois casos ficam fora do domínio, porque dependem de consultar o banco. Eles chegam com o caso de
+uso de submissão:
 
-- **Referência inexistente:** o caso de uso marca a transação como `PENDING_REFERENCE`, e o worker
-  tenta de novo. Esgotadas as tentativas, ela é rejeitada com `REFERENCE_NOT_FOUND`.
-- **Referência já revertida:** vira `ALREADY_REVERSED`, garantido por um índice único no banco.
+- **Referência inexistente:** o caso de uso vai marcar a transação como `PENDING_REFERENCE`, e o
+  worker vai tentar de novo. Esgotadas as tentativas, ela vai ser rejeitada com
+  `REFERENCE_NOT_FOUND`.
+- **Referência já revertida:** vai virar `ALREADY_REVERSED`, garantido por um índice único no
+  banco.
 
 ## Códigos de falha
 
@@ -181,6 +184,12 @@ O hash em si é um SHA-256 desse texto. Ele é calculado na camada de aplicaçã
 | `createOpening` separado do `create` | Para que o `OPENING` nunca entre pelo caminho do provedor |
 | `evaluateReference` e `isReversal` | Deixam no domínio as regras de referência, em vez de espalhá-las pelo caso de uso |
 | Tipos e estados como objetos constantes, não `enum` | O mesmo motivo da `LedgerDirection`: JavaScript comum, que aceita direto o texto do banco |
+
+## Eventos
+
+Uma transação processada, rejeitada ou esperando a referência gera os eventos
+`WagerTransactionProcessed`, `WagerTransactionRejected` e `WagerTransactionPendingReference`. Eles
+estão explicados em [eventos de integração](integration-events.md).
 
 ## O que vem depois
 

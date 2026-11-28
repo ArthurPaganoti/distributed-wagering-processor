@@ -21,6 +21,7 @@ Explicação detalhada de cada parte do projeto. O resumo das decisões fica no
 | [Money](architecture/money.md) | Como o dinheiro é representado, validado e calculado |
 | [Wallet e ledger](architecture/wallet-and-ledger.md) | Saldo, versão, lançamentos do ledger e o que é recusado |
 | [Transação de aposta](architecture/wager-transaction.md) | Estados, regras por tipo, referências, códigos de falha e hash do payload |
+| [Eventos de integração](architecture/integration-events.md) | O envelope, os quatro eventos e como eles ficam estáveis |
 | [Configuração](architecture/configuration.md) | Variáveis de ambiente e validação na inicialização |
 | [Banco de dados e migrations](architecture/database-and-migrations.md) | MikroORM e migrations reversíveis |
 | [Health checks e documentação da API](architecture/health-and-api-documentation.md) | `/health/live`, `/health/ready` e o Swagger |

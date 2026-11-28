@@ -122,6 +122,11 @@ O domínio não gera ids nem lê o relógio. Quem cria a wallet ou o movimento p
 lançamento, o id da transação e a data. Isso deixa o domínio previsível e fácil de testar, e quem
 decide como gerar ids e datas é a camada de aplicação.
 
+## Evento
+
+Cada lançamento gera um `WalletBalanceChanged`, com o saldo antes e depois e a versão da wallet. Ele
+está explicado em [eventos de integração](integration-events.md).
+
 ## O que vem depois
 
 Este passo é só o domínio. O resto chega junto com os casos de uso:
