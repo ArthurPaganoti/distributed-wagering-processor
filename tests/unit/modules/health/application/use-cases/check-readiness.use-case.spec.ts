@@ -6,6 +6,7 @@ import {
 import {
   CheckReadinessUseCase,
   defaultHealthCheckTimeoutInMilliseconds,
+  failedCheckDetails,
 } from '../../../../../../src/modules/health/application/use-cases/check-readiness.use-case.js';
 
 class FixedHealthCheck extends DependencyHealthCheckPort {
@@ -69,9 +70,11 @@ describe('CheckReadinessUseCase', () => {
     expect(readiness).toEqual({ ready: true, dependencies: [] });
   });
 
-  it('turns a failing check into an unhealthy dependency with the error message', async () => {
+  it('turns a failing check into an unhealthy dependency without exposing the error message', async () => {
     const failingCheck = new FixedHealthCheck('postgres', () =>
-      Promise.reject(new Error('connect ECONNREFUSED 127.0.0.1:5999')),
+      Promise.reject(
+        new Error('password authentication failed for user "wagering"'),
+      ),
     );
 
     const readiness = await new CheckReadinessUseCase([failingCheck]).execute();
@@ -80,11 +83,11 @@ describe('CheckReadinessUseCase', () => {
     expect(readiness.dependencies[0]).toEqual({
       dependency: 'postgres',
       healthy: false,
-      details: 'connect ECONNREFUSED 127.0.0.1:5999',
+      details: 'Check failed',
     });
   });
 
-  it('describes a failure that is not an error object', async () => {
+  it('describes a failure that is not an error object the same way', async () => {
     const failingCheck = new FixedHealthCheck('postgres', () =>
       Promise.reject(new Error('plain failure')).catch(() => {
         throw 'plain failure';
@@ -93,7 +96,7 @@ describe('CheckReadinessUseCase', () => {
 
     const readiness = await new CheckReadinessUseCase([failingCheck]).execute();
 
-    expect(readiness.dependencies[0]?.details).toBe('plain failure');
+    expect(readiness.dependencies[0]?.details).toBe(failedCheckDetails);
   });
 
   it('marks a dependency as unhealthy when it does not answer in time', async () => {

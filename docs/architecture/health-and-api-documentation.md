@@ -26,6 +26,18 @@ dependência está com problema e por quê:
 }
 ```
 
+O motivo é sempre curto e genérico:
+
+| Situação | `details` |
+|---|---|
+| A verificação lançou um erro, como conexão recusada ou senha errada | `Check failed` |
+| A dependência não respondeu a tempo | `No answer within 2000 milliseconds` |
+| Alguma fila não existe | `Unreachable queues: ` e o nome das filas |
+
+A mensagem original do erro nunca aparece. A rota é aberta, e uma mensagem como
+`password authentication failed for user "wagering"` entregaria a qualquer um o usuário do banco e
+o tipo de falha. Os detalhes vão para os logs quando a observabilidade chegar.
+
 Cada verificação tem dois segundos para responder. As duas rodam ao mesmo tempo, então o `ready`
 nunca demora mais que isso, mesmo com uma dependência travada. Uma dependência que não responde a
 tempo conta como fora do ar.

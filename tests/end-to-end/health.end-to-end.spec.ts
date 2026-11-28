@@ -106,6 +106,7 @@ describe('Health endpoints', () => {
     expect(response.body.status).toBe('not_ready');
     expect(response.body.dependencies[0].dependency).toBe('postgres');
     expect(response.body.dependencies[0].status).toBe('down');
+    expect(response.body.dependencies[0].details).toBe('Check failed');
     expect(response.body.dependencies[1]).toEqual({
       dependency: 'sqs',
       status: 'up',

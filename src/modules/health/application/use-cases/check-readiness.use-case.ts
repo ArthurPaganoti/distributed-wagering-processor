@@ -10,6 +10,8 @@ export interface ReadinessResult {
 
 export const defaultHealthCheckTimeoutInMilliseconds = 2000;
 
+export const failedCheckDetails = 'Check failed';
+
 export class CheckReadinessUseCase {
   constructor(
     private readonly healthChecks: readonly DependencyHealthCheckPort[],
@@ -45,11 +47,11 @@ export class CheckReadinessUseCase {
 
     try {
       return await Promise.race([healthCheck.check(), timeout]);
-    } catch (error) {
+    } catch {
       return {
         dependency: healthCheck.dependency,
         healthy: false,
-        details: error instanceof Error ? error.message : String(error),
+        details: failedCheckDetails,
       };
     } finally {
       clearTimeout(timeoutHandle);

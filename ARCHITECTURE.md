@@ -161,7 +161,8 @@ Detalhes: [docs/architecture/database-and-migrations.md](docs/architecture/datab
 
 `GET /health/live` diz se o processo está de pé, sem consultar nada externo. `GET /health/ready`
 consulta o Postgres e confere se as três filas existem, com dois segundos de limite para cada um, e
-responde `503` dizendo qual dependência caiu. As duas rotas são abertas. A regra de "pronto ou não"
+responde `503` dizendo qual dependência caiu. Como as duas rotas são abertas, a resposta nunca
+mostra a mensagem interna do erro, só um motivo genérico. A regra de "pronto ou não"
 fica num caso de uso da camada de aplicação, e cada dependência é uma implementação de uma porta.
 
 A especificação OpenAPI é gerada a partir do código, com o `@nestjs/swagger`. Ela fica em `/docs`

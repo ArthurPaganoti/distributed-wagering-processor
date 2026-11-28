@@ -62,7 +62,7 @@ describe('Dependency health checks', () => {
       expect(readiness.ready).toBe(false);
       expect(readiness.dependencies[0]?.dependency).toBe('postgres');
       expect(readiness.dependencies[0]?.healthy).toBe(false);
-      expect(readiness.dependencies[0]?.details).toBeDefined();
+      expect(readiness.dependencies[0]?.details).toBe('Check failed');
     }, 10000);
   });
 
