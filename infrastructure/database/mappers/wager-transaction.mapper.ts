@@ -15,6 +15,8 @@ export type WagerTransactionOutcomeRow = Pick<
   | 'failureCode'
   | 'observedBalance'
   | 'processedAt'
+  | 'referenceAttempts'
+  | 'nextReferenceAttemptAt'
 >;
 
 export function wagerTransactionOutcomeToRow(
@@ -26,6 +28,8 @@ export function wagerTransactionOutcomeToRow(
     failureCode: transaction.failureCode ?? null,
     observedBalance: transaction.observedBalance?.amount ?? null,
     processedAt: transaction.processedAt ?? null,
+    referenceAttempts: transaction.referenceAttempts,
+    nextReferenceAttemptAt: transaction.nextReferenceAttemptAt ?? null,
   };
 }
 
@@ -78,5 +82,7 @@ export function wagerTransactionFromRow(
       row.currency,
     ),
     processedAt: row.processedAt ?? undefined,
+    referenceAttempts: row.referenceAttempts,
+    nextReferenceAttemptAt: row.nextReferenceAttemptAt ?? undefined,
   });
 }

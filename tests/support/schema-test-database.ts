@@ -19,6 +19,8 @@ export interface TransactionRow {
   readonly kind: string;
   readonly amount: string;
   readonly status: string;
+  readonly reference_attempts: number;
+  readonly next_reference_attempt_at: Date | null;
 }
 
 export interface LedgerEntryRow {

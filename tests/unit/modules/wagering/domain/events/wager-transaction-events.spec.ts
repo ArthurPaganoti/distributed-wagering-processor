@@ -101,6 +101,8 @@ function transactionInStatus(
     failureCode: overrides.failureCode,
     observedBalance: overrides.observedBalance,
     processedAt: overrides.processedAt,
+    referenceAttempts: 0,
+    nextReferenceAttemptAt: undefined,
   });
 }
 

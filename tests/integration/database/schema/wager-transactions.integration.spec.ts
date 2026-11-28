@@ -661,6 +661,152 @@ describe('wager_transactions table', () => {
     );
   });
 
+  describe('reference attempts', () => {
+    async function waitingRefund(session: SchemaTestSession): Promise<string> {
+      const wallet = await session.insertWallet();
+      const refund = await session.insertTransaction(wallet.id, {
+        kind: 'REFUND',
+        reference_external_transaction_id: 'external-bet',
+        status: 'PENDING_REFERENCE',
+      });
+
+      return refund.id;
+    }
+
+    it('starts with no attempt and nothing scheduled', async () => {
+      await database.inRolledBackTransaction(async (session) => {
+        const wallet = await session.insertWallet();
+        const bet = await session.insertTransaction(wallet.id);
+
+        expect(bet.reference_attempts).toBe(0);
+        expect(bet.next_reference_attempt_at).toBeNull();
+      });
+    });
+
+    it('records more attempts and the next one while waiting for the reference', async () => {
+      await database.inRolledBackTransaction(async (session) => {
+        const refundId = await waitingRefund(session);
+
+        const [updated] = await session.execute(
+          "UPDATE wager_transactions SET reference_attempts = 2, next_reference_attempt_at = now() + interval '4 seconds' WHERE id = $1 RETURNING reference_attempts",
+          [refundId],
+        );
+
+        expect(updated?.['reference_attempts']).toBe(2);
+      });
+    });
+
+    it('refuses negative attempts', async () => {
+      await database.inRolledBackTransaction(async (session) => {
+        const wallet = await session.insertWallet();
+        const error = await databaseError(
+          session.insertTransaction(wallet.id, {
+            kind: 'REFUND',
+            reference_external_transaction_id: 'external-bet',
+            status: 'PENDING_REFERENCE',
+            reference_attempts: -1,
+          }),
+        );
+
+        expect(error.constraint).toBe(
+          'wager_transactions_reference_attempts_not_negative',
+        );
+      });
+    });
+
+    it.each([
+      ['attempts', { reference_attempts: 1 }],
+      ['a next attempt', { next_reference_attempt_at: new Date() }],
+    ])(
+      'refuses %s on a transaction without reference',
+      async (_description, fields) => {
+        await database.inRolledBackTransaction(async (session) => {
+          const wallet = await session.insertWallet();
+          const error = await databaseError(
+            session.insertTransaction(wallet.id, {
+              status: 'PENDING_REFERENCE',
+              ...fields,
+            }),
+          );
+
+          expect(error.constraint).toBe(
+            'wager_transactions_reference_attempts_only_with_reference',
+          );
+        });
+      },
+    );
+
+    it('refuses a next attempt once the transaction is no longer waiting', async () => {
+      await database.inRolledBackTransaction(async (session) => {
+        const refundId = await waitingRefund(session);
+
+        const error = await databaseError(
+          session.execute(
+            "UPDATE wager_transactions SET status = 'REJECTED', failure_code = 'REFERENCE_NOT_FOUND', next_reference_attempt_at = now() WHERE id = $1",
+            [refundId],
+          ),
+        );
+
+        expect(error.constraint).toBe(
+          'wager_transactions_next_reference_attempt_only_while_pending',
+        );
+      });
+    });
+
+    it('accepts the rejection that ends the attempts and clears the schedule', async () => {
+      await database.inRolledBackTransaction(async (session) => {
+        const refundId = await waitingRefund(session);
+
+        const [updated] = await session.execute(
+          "UPDATE wager_transactions SET status = 'REJECTED', failure_code = 'REFERENCE_NOT_FOUND', reference_attempts = 10, next_reference_attempt_at = NULL WHERE id = $1 RETURNING status",
+          [refundId],
+        );
+
+        expect(updated?.['status']).toBe('REJECTED');
+      });
+    });
+
+    it('refuses to lose attempts', async () => {
+      await database.inRolledBackTransaction(async (session) => {
+        const refundId = await waitingRefund(session);
+
+        await session.execute(
+          'UPDATE wager_transactions SET reference_attempts = 3 WHERE id = $1',
+          [refundId],
+        );
+
+        const error = await databaseError(
+          session.execute(
+            'UPDATE wager_transactions SET reference_attempts = 2 WHERE id = $1',
+            [refundId],
+          ),
+        );
+
+        expect(error.message).toContain('cannot lose reference attempts');
+      });
+    });
+
+    it('still refuses to change a finished transaction', async () => {
+      await database.inRolledBackTransaction(async (session) => {
+        const refundId = await waitingRefund(session);
+
+        await session.execute(
+          "UPDATE wager_transactions SET status = 'REJECTED', failure_code = 'REFERENCE_NOT_FOUND' WHERE id = $1",
+          [refundId],
+        );
+
+        const error = await databaseError(
+          session.execute(
+            'UPDATE wager_transactions SET reference_attempts = 11 WHERE id = $1',
+            [refundId],
+          ),
+        );
+
+        expect(error.message).toContain('can no longer change');
+      });
+    });
+  });
+
   describe('ledger consistency', () => {
     it('refuses a processed bet without its ledger entry', async () => {
       await database.inRolledBackTransaction(async (session) => {

@@ -164,6 +164,8 @@ describe('wager transaction mapper', () => {
     failureCode: null,
     observedBalance: null,
     processedAt: null,
+    referenceAttempts: 0,
+    nextReferenceAttemptAt: null,
     createdAt,
   };
 
@@ -249,6 +251,8 @@ describe('wager transaction mapper', () => {
       failureCode: null,
       observedBalance: '975.00',
       processedAt,
+      referenceAttempts: 0,
+      nextReferenceAttemptAt: null,
     });
   });
 });

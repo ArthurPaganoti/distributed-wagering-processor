@@ -23,6 +23,8 @@ export const WagerTransactionRecord = defineEntity({
     failureCode: p.text().nullable(),
     observedBalance: moneyAmountColumn().nullable(),
     processedAt: p.datetime().nullable(),
+    referenceAttempts: p.integer(),
+    nextReferenceAttemptAt: p.datetime().nullable(),
     createdAt: p.datetime(),
   },
 });

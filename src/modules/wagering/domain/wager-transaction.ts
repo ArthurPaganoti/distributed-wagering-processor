@@ -3,11 +3,13 @@ import {
   copyOptionalDate,
 } from '../../../core/domain/dates/copy-date.js';
 import type { Money } from '../../../core/domain/money/money.js';
+import { exponentialBackoffDelay } from '../../../core/domain/retry/exponential-backoff.js';
 import { LedgerDirection } from '../../wallet/domain/ledger-direction.js';
 import { InvalidTransactionAmountError } from './errors/invalid-transaction-amount.error.js';
 import { InvalidTransactionStateError } from './errors/invalid-transaction-state.error.js';
 import { KindNotSubmittableError } from './errors/kind-not-submittable.error.js';
 import { NoLedgerEffectError } from './errors/no-ledger-effect.error.js';
+import { NotWaitingForReferenceError } from './errors/not-waiting-for-reference.error.js';
 import { ReferenceNotAllowedError } from './errors/reference-not-allowed.error.js';
 import { ReferenceRequiredError } from './errors/reference-required.error.js';
 import { ReservedProviderError } from './errors/reserved-provider.error.js';
@@ -20,6 +22,7 @@ import {
   type ReferenceEvaluation,
   ReferenceOutcome,
 } from './reference-evaluation.js';
+import type { ReferenceRetryPolicy } from './reference-retry-policy.js';
 import {
   LedgerEffect,
   ReferenceRequirement,
@@ -88,6 +91,15 @@ export interface WagerTransactionState extends CreateWagerTransactionProps {
   readonly failureCode: FailureCode | undefined;
   readonly observedBalance: Money | undefined;
   readonly processedAt: Date | undefined;
+  readonly referenceAttempts: number;
+  readonly nextReferenceAttemptAt: Date | undefined;
+}
+
+export interface MissingReferenceAttempt {
+  readonly attemptedAt: Date;
+  readonly reference: WagerTransaction | undefined;
+  readonly observedBalance: Money;
+  readonly policy: ReferenceRetryPolicy;
 }
 
 export interface ProcessingOutcome {
@@ -120,6 +132,8 @@ export class WagerTransaction {
   private recordedFailureCode: FailureCode | undefined;
   private recordedObservedBalance: Money | undefined;
   private recordedProcessedAt: Date | undefined;
+  private recordedReferenceAttempts: number;
+  private scheduledReferenceAttemptAt: Date | undefined;
 
   private constructor(state: WagerTransactionState) {
     this.id = state.id;
@@ -140,6 +154,10 @@ export class WagerTransaction {
     this.recordedFailureCode = state.failureCode;
     this.recordedObservedBalance = state.observedBalance;
     this.recordedProcessedAt = copyOptionalDate(state.processedAt);
+    this.recordedReferenceAttempts = state.referenceAttempts;
+    this.scheduledReferenceAttemptAt = copyOptionalDate(
+      state.nextReferenceAttemptAt,
+    );
   }
 
   static create(props: CreateWagerTransactionProps): WagerTransaction {
@@ -205,6 +223,14 @@ export class WagerTransaction {
     return copyOptionalDate(this.recordedProcessedAt);
   }
 
+  get referenceAttempts(): number {
+    return this.recordedReferenceAttempts;
+  }
+
+  get nextReferenceAttemptAt(): Date | undefined {
+    return copyOptionalDate(this.scheduledReferenceAttemptAt);
+  }
+
   markProcessed(outcome: ProcessingOutcome): void {
     const { referenceTransactionId } = outcome;
 
@@ -236,6 +262,37 @@ export class WagerTransaction {
     }
 
     this.transitionTo(WagerTransactionStatus.PendingReference);
+  }
+
+  recordMissingReference(attempt: MissingReferenceAttempt): void {
+    if (this.currentStatus !== WagerTransactionStatus.PendingReference) {
+      throw new NotWaitingForReferenceError(this.id, this.currentStatus);
+    }
+
+    this.recordedReferenceAttempts += 1;
+
+    const hasExhaustedTheAttempts =
+      this.recordedReferenceAttempts >= attempt.policy.maximumAttempts;
+
+    if (hasExhaustedTheAttempts) {
+      const rejectionCode =
+        attempt.reference === undefined
+          ? RejectionCode.ReferenceNotFound
+          : RejectionCode.ReferenceNotProcessed;
+
+      this.reject(rejectionCode, attempt.observedBalance);
+
+      return;
+    }
+
+    const delayMilliseconds = exponentialBackoffDelay(
+      attempt.policy.backoff,
+      this.recordedReferenceAttempts,
+    );
+
+    this.scheduledReferenceAttemptAt = new Date(
+      attempt.attemptedAt.getTime() + delayMilliseconds,
+    );
   }
 
   reject(rejectionCode: RejectionCode, observedBalance?: Money): void {
@@ -352,6 +409,10 @@ export class WagerTransaction {
     }
 
     this.currentStatus = nextStatus;
+
+    if (this.isTerminal()) {
+      this.scheduledReferenceAttemptAt = undefined;
+    }
   }
 
   private policy(): WagerTransactionKindPolicy {
@@ -366,6 +427,8 @@ export class WagerTransaction {
       failureCode: undefined,
       observedBalance: undefined,
       processedAt: undefined,
+      referenceAttempts: 0,
+      nextReferenceAttemptAt: undefined,
     });
   }
 

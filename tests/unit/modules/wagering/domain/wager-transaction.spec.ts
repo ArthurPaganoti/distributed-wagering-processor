@@ -4,6 +4,7 @@ import { InvalidTransactionAmountError } from '../../../../../src/modules/wageri
 import { InvalidTransactionStateError } from '../../../../../src/modules/wagering/domain/errors/invalid-transaction-state.error.js';
 import { KindNotSubmittableError } from '../../../../../src/modules/wagering/domain/errors/kind-not-submittable.error.js';
 import { NoLedgerEffectError } from '../../../../../src/modules/wagering/domain/errors/no-ledger-effect.error.js';
+import { NotWaitingForReferenceError } from '../../../../../src/modules/wagering/domain/errors/not-waiting-for-reference.error.js';
 import { ReferenceNotAllowedError } from '../../../../../src/modules/wagering/domain/errors/reference-not-allowed.error.js';
 import { ReferenceRequiredError } from '../../../../../src/modules/wagering/domain/errors/reference-required.error.js';
 import { ReservedProviderError } from '../../../../../src/modules/wagering/domain/errors/reserved-provider.error.js';
@@ -12,6 +13,7 @@ import {
   RejectionCode,
 } from '../../../../../src/modules/wagering/domain/failure-code.js';
 import { ReferenceOutcome } from '../../../../../src/modules/wagering/domain/reference-evaluation.js';
+import type { ReferenceRetryPolicy } from '../../../../../src/modules/wagering/domain/reference-retry-policy.js';
 import {
   WagerTransactionKind,
   type WagerTransactionKind as Kind,
@@ -92,6 +94,8 @@ function transactionInStatus(
     failureCode: undefined,
     observedBalance: undefined,
     processedAt: undefined,
+    referenceAttempts: 0,
+    nextReferenceAttemptAt: undefined,
   });
 }
 
@@ -354,6 +358,8 @@ describe('WagerTransaction', () => {
       failureCode: undefined,
       observedBalance: brl('125.00'),
       processedAt,
+      referenceAttempts: 2,
+      nextReferenceAttemptAt: undefined,
     };
 
     it('rebuilds a stored transaction with every field', () => {
@@ -368,6 +374,27 @@ describe('WagerTransaction', () => {
       expect(transaction.observedBalance?.equals(brl('125.00'))).toBe(true);
       expect(transaction.processedAt).toEqual(processedAt);
       expect(transaction.createdAt).toEqual(createdAt);
+      expect(transaction.referenceAttempts).toBe(2);
+      expect(transaction.nextReferenceAttemptAt).toBeUndefined();
+    });
+
+    it('rebuilds a transaction waiting for its reference with the next attempt', () => {
+      const nextReferenceAttemptAt = new Date('2026-11-28T12:00:05.000Z');
+      const transaction = WagerTransaction.rehydrate({
+        ...state,
+        status: WagerTransactionStatus.PendingReference,
+        referenceTransactionId: undefined,
+        observedBalance: undefined,
+        processedAt: undefined,
+        nextReferenceAttemptAt,
+      });
+
+      expect(transaction.nextReferenceAttemptAt).toEqual(
+        nextReferenceAttemptAt,
+      );
+      expect(transaction.nextReferenceAttemptAt).not.toBe(
+        nextReferenceAttemptAt,
+      );
     });
 
     it('rebuilds a rejected transaction with its failure code', () => {
@@ -523,6 +550,125 @@ describe('WagerTransaction', () => {
 
       expect(() => transaction.markPendingReference()).toThrow(
         InvalidTransactionStateError,
+      );
+    });
+  });
+
+  describe('recordMissingReference', () => {
+    const policy: ReferenceRetryPolicy = {
+      maximumAttempts: 3,
+      backoff: { initialDelay: 1_000, maximumDelay: 1_500 },
+    };
+    const attemptedAt = new Date('2026-11-28T12:01:00.000Z');
+
+    function waitingRefund(): WagerTransaction {
+      return transactionInStatus(WagerTransactionStatus.PendingReference, {
+        kind: WagerTransactionKind.Refund,
+      });
+    }
+
+    function attempt(reference?: WagerTransaction) {
+      return {
+        attemptedAt,
+        reference,
+        observedBalance: brl('80.00'),
+        policy,
+      };
+    }
+
+    it('counts the attempt and schedules the next one after the initial delay', () => {
+      const transaction = waitingRefund();
+
+      transaction.recordMissingReference(attempt());
+
+      expect(transaction.status).toBe(WagerTransactionStatus.PendingReference);
+      expect(transaction.referenceAttempts).toBe(1);
+      expect(transaction.nextReferenceAttemptAt).toEqual(
+        new Date('2026-11-28T12:01:01.000Z'),
+      );
+    });
+
+    it('doubles the delay up to the maximum', () => {
+      const transaction = waitingRefund();
+
+      transaction.recordMissingReference(attempt());
+      transaction.recordMissingReference(attempt());
+
+      expect(transaction.referenceAttempts).toBe(2);
+      expect(transaction.nextReferenceAttemptAt).toEqual(
+        new Date('2026-11-28T12:01:01.500Z'),
+      );
+    });
+
+    it('rejects with REFERENCE_NOT_FOUND on the last attempt when the reference never arrived', () => {
+      const transaction = waitingRefund();
+
+      for (let count = 0; count < policy.maximumAttempts; count += 1) {
+        transaction.recordMissingReference(attempt());
+      }
+
+      expect(transaction.status).toBe(WagerTransactionStatus.Rejected);
+      expect(transaction.failureCode).toBe(RejectionCode.ReferenceNotFound);
+      expect(transaction.observedBalance?.equals(brl('80.00'))).toBe(true);
+      expect(transaction.referenceAttempts).toBe(policy.maximumAttempts);
+      expect(transaction.nextReferenceAttemptAt).toBeUndefined();
+    });
+
+    it('rejects with REFERENCE_NOT_PROCESSED on the last attempt when the reference never finished', () => {
+      const transaction = waitingRefund();
+      const unfinishedReference = transactionInStatus(
+        WagerTransactionStatus.PendingReference,
+        { kind: WagerTransactionKind.Bet },
+      );
+
+      for (let count = 0; count < policy.maximumAttempts; count += 1) {
+        transaction.recordMissingReference(attempt(unfinishedReference));
+      }
+
+      expect(transaction.failureCode).toBe(RejectionCode.ReferenceNotProcessed);
+    });
+
+    it.each([
+      WagerTransactionStatus.Pending,
+      WagerTransactionStatus.Processed,
+      WagerTransactionStatus.Rejected,
+      WagerTransactionStatus.Failed,
+    ])('refuses a transaction that is %s', (status) => {
+      const transaction = transactionInStatus(status, {
+        kind: WagerTransactionKind.Refund,
+      });
+
+      expect(() => transaction.recordMissingReference(attempt())).toThrow(
+        NotWaitingForReferenceError,
+      );
+      expect(transaction.referenceAttempts).toBe(0);
+    });
+
+    it('drops the scheduled attempt once the transaction finishes', () => {
+      const transaction = waitingRefund();
+
+      transaction.recordMissingReference(attempt());
+      transaction.markProcessed({
+        referenceTransactionId: 'transaction-bet',
+        observedBalance: brl('125.00'),
+        processedAt,
+      });
+
+      expect(transaction.referenceAttempts).toBe(1);
+      expect(transaction.nextReferenceAttemptAt).toBeUndefined();
+    });
+
+    it('returns a copy of the next attempt date', () => {
+      const transaction = waitingRefund();
+
+      transaction.recordMissingReference(attempt());
+
+      const nextAttempt = transaction.nextReferenceAttemptAt;
+
+      nextAttempt?.setFullYear(2000);
+
+      expect(transaction.nextReferenceAttemptAt).toEqual(
+        new Date('2026-11-28T12:01:01.000Z'),
       );
     });
   });

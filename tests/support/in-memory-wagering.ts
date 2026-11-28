@@ -92,6 +92,8 @@ function transactionState(
     failureCode: transaction.failureCode,
     observedBalance: transaction.observedBalance,
     processedAt: transaction.processedAt,
+    referenceAttempts: transaction.referenceAttempts,
+    nextReferenceAttemptAt: transaction.nextReferenceAttemptAt,
   };
 }
 
@@ -260,6 +262,10 @@ export class InMemoryWagerTransactionRepository extends WagerTransactionReposito
     this.store.saveTransaction(transaction);
 
     return Promise.resolve();
+  }
+
+  findById(transactionId: string): Promise<WagerTransaction | undefined> {
+    return Promise.resolve(this.store.transaction(transactionId));
   }
 
   findByIdempotencyKey(

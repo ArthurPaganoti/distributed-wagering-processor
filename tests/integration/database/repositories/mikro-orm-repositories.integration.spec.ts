@@ -422,6 +422,64 @@ describe('MikroORM repositories', () => {
       expect(stored?.observedBalance?.equals(brl('0.00'))).toBe(true);
     });
 
+    it('finds a transaction by its id', async () => {
+      const wallet = await emptyWallet();
+      const transaction = WagerTransaction.create(transactionProps(wallet));
+
+      await run((repositories) =>
+        repositories.wagerTransactions.add(transaction),
+      );
+
+      const [found, missing] = await run((repositories) =>
+        Promise.all([
+          repositories.wagerTransactions.findById(transaction.id),
+          repositories.wagerTransactions.findById(crypto.randomUUID()),
+        ]),
+      );
+
+      expect(found?.externalTransactionId).toBe(
+        transaction.externalTransactionId,
+      );
+      expect(missing).toBeUndefined();
+    });
+
+    it('stores the reference attempts and the next attempt of a waiting transaction', async () => {
+      const wallet = await emptyWallet();
+      const refund = WagerTransaction.create(
+        transactionProps(wallet, {
+          kind: WagerTransactionKind.Refund,
+          money: brl('5.00'),
+          referenceExternalTransactionId: 'missing-bet',
+        }),
+      );
+      const attemptedAt = new Date('2026-11-28T12:00:10.000Z');
+
+      refund.markPendingReference();
+      await run((repositories) => repositories.wagerTransactions.add(refund));
+      refund.recordMissingReference({
+        attemptedAt,
+        reference: undefined,
+        observedBalance: brl('0.00'),
+        policy: {
+          maximumAttempts: 5,
+          backoff: { initialDelay: 2_000, maximumDelay: 60_000 },
+        },
+      });
+      await run((repositories) =>
+        repositories.wagerTransactions.update(refund),
+      );
+
+      const stored = await run((repositories) =>
+        repositories.wagerTransactions.findById(refund.id),
+      );
+
+      expect(stored?.status).toBe(WagerTransactionStatus.PendingReference);
+      expect(stored?.referenceAttempts).toBe(1);
+      expect(stored?.nextReferenceAttemptAt).toEqual(
+        new Date('2026-11-28T12:00:12.000Z'),
+      );
+    });
+
     it('knows whether a reference was already reversed', async () => {
       const wallet = await application.openWalletWith('100.00');
       const bet = application.command(wallet);

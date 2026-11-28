@@ -194,4 +194,118 @@ describe('Database migrations', () => {
       ).not.toContain('Migration20261128130023_add_wallet_owner_mismatch_code');
     });
   });
+
+  describe('add pending reference attempts migration', () => {
+    const migrationName =
+      'Migration20261128175831_add_pending_reference_attempts';
+    const previousMigration =
+      'Migration20261128164111_guard_outbox_message_changes';
+
+    async function insertWaitingRefund(
+      extraColumns: Readonly<Record<string, number>> = {},
+    ): Promise<string> {
+      const connection = objectRelationalMapper.em.getConnection();
+      const walletId = crypto.randomUUID();
+      const transactionId = crypto.randomUUID();
+      const extraNames = Object.keys(extraColumns)
+        .map((name) => `, ${name}`)
+        .join('');
+      const extraPlaceholders = Object.keys(extraColumns)
+        .map(() => ', ?')
+        .join('');
+
+      await connection.execute(
+        `INSERT INTO wallets (id, player_id, currency, balance, version, created_at, updated_at)
+         VALUES (?, ?, 'BRL', 0, 1, now(), now())`,
+        [walletId, `player-${walletId}`],
+      );
+      await connection.execute(
+        `INSERT INTO wager_transactions (
+           id, provider_id, external_transaction_id, idempotency_key, payload_hash, wallet_id,
+           player_id, round_id, game_id, kind, amount, currency, reference_external_transaction_id,
+           status, created_at${extraNames}
+         ) VALUES (?, 'provider-a', ?, ?, ?, ?, 'player-1', 'round-1', 'game-1', 'REFUND', 10, 'BRL',
+           'missing-bet', 'PENDING_REFERENCE', now()${extraPlaceholders})`,
+        [
+          transactionId,
+          `external-${transactionId}`,
+          `provider-a:external-${transactionId}`,
+          'a'.repeat(64),
+          walletId,
+          ...Object.values(extraColumns),
+        ],
+      );
+
+      return transactionId;
+    }
+
+    async function attemptColumns(): Promise<string[]> {
+      const rows = await objectRelationalMapper.em
+        .getConnection()
+        .execute<{ column_name: string }[]>(
+          "SELECT column_name FROM information_schema.columns WHERE table_name = 'wager_transactions' AND column_name LIKE '%reference_attempt%' ORDER BY column_name",
+        );
+
+      return rows.map((row) => row.column_name);
+    }
+
+    it('adds the attempts and the next attempt, starting with no attempt', async () => {
+      await objectRelationalMapper.migrator.up();
+
+      const transactionId = await insertWaitingRefund();
+      const [row] = await objectRelationalMapper.em.getConnection().execute<
+        {
+          reference_attempts: number;
+          next_reference_attempt_at: Date | null;
+        }[]
+      >('SELECT reference_attempts, next_reference_attempt_at FROM wager_transactions WHERE id = ?', [transactionId]);
+
+      expect(await attemptColumns()).toEqual([
+        'next_reference_attempt_at',
+        'reference_attempts',
+      ]);
+      expect(row?.reference_attempts).toBe(0);
+      expect(row?.next_reference_attempt_at).toBeNull();
+    });
+
+    it('removes the columns and keeps the original guard once reverted', async () => {
+      await objectRelationalMapper.migrator.up();
+      await objectRelationalMapper.migrator.down({ to: previousMigration });
+
+      const transactionId = await insertWaitingRefund();
+      const connection = objectRelationalMapper.em.getConnection();
+
+      await connection.execute(
+        "UPDATE wager_transactions SET status = 'REJECTED', failure_code = 'REFERENCE_NOT_FOUND' WHERE id = ?",
+        [transactionId],
+      );
+
+      const error = await connection
+        .execute(
+          "UPDATE wager_transactions SET failure_code = 'AMOUNT_MISMATCH' WHERE id = ?",
+          [transactionId],
+        )
+        .then(
+          () => undefined,
+          (failure: unknown) => failure,
+        );
+
+      expect(await attemptColumns()).toEqual([]);
+      expect(String(error)).toContain('can no longer change');
+    });
+
+    it('reverts even when transactions already have attempts', async () => {
+      await objectRelationalMapper.migrator.up();
+      await insertWaitingRefund({ reference_attempts: 4 });
+
+      await objectRelationalMapper.migrator.down({ to: previousMigration });
+
+      const executedMigrations =
+        await objectRelationalMapper.migrator.getExecuted();
+
+      expect(
+        executedMigrations.map((migration) => migration.name),
+      ).not.toContain(migrationName);
+    });
+  });
 });

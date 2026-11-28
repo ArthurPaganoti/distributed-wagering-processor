@@ -5,6 +5,7 @@ import { InvalidTransactionAmountError } from '../../../../../../src/modules/wag
 import { InvalidTransactionStateError } from '../../../../../../src/modules/wagering/domain/errors/invalid-transaction-state.error.js';
 import { KindNotSubmittableError } from '../../../../../../src/modules/wagering/domain/errors/kind-not-submittable.error.js';
 import { NoLedgerEffectError } from '../../../../../../src/modules/wagering/domain/errors/no-ledger-effect.error.js';
+import { NotWaitingForReferenceError } from '../../../../../../src/modules/wagering/domain/errors/not-waiting-for-reference.error.js';
 import { ReferenceNotAllowedError } from '../../../../../../src/modules/wagering/domain/errors/reference-not-allowed.error.js';
 import { ReferenceRequiredError } from '../../../../../../src/modules/wagering/domain/errors/reference-required.error.js';
 import { ReservedProviderError } from '../../../../../../src/modules/wagering/domain/errors/reserved-provider.error.js';
@@ -122,5 +123,19 @@ describe('wagering domain errors', () => {
   ])('%s is a domain error with its own name', (expectedName, error) => {
     expect(error).toBeInstanceOf(DomainError);
     expect(error.name).toBe(expectedName);
+  });
+});
+
+describe('NotWaitingForReferenceError', () => {
+  it('carries a stable code, the transaction and its status', () => {
+    const error = new NotWaitingForReferenceError('transaction-1', 'PROCESSED');
+
+    expect(error).toBeInstanceOf(DomainError);
+    expect(error.code).toBe('NOT_WAITING_FOR_REFERENCE');
+    expect(error.transactionId).toBe('transaction-1');
+    expect(error.currentStatus).toBe('PROCESSED');
+    expect(error.message).toBe(
+      'Transaction transaction-1 is PROCESSED and is not waiting for its reference',
+    );
   });
 });

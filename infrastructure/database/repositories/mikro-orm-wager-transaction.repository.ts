@@ -49,6 +49,10 @@ export class MikroOrmWagerTransactionRepository extends WagerTransactionReposito
     );
   }
 
+  async findById(transactionId: string): Promise<WagerTransaction | undefined> {
+    return this.findOne({ id: transactionId });
+  }
+
   async findByIdempotencyKey(
     providerId: string,
     idempotencyKey: string,
@@ -75,7 +79,10 @@ export class MikroOrmWagerTransactionRepository extends WagerTransactionReposito
 
   private async findOne(
     where: Partial<
-      Record<'providerId' | 'idempotencyKey' | 'externalTransactionId', string>
+      Record<
+        'id' | 'providerId' | 'idempotencyKey' | 'externalTransactionId',
+        string
+      >
     >,
   ): Promise<WagerTransaction | undefined> {
     const row = await this.entityManager.findOne(

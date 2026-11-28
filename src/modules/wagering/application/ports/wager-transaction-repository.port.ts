@@ -7,6 +7,10 @@ export abstract class WagerTransactionRepositoryPort {
 
   abstract update(transaction: WagerTransaction): Promise<void>;
 
+  abstract findById(
+    transactionId: string,
+  ): Promise<WagerTransaction | undefined>;
+
   abstract findByIdempotencyKey(
     providerId: string,
     idempotencyKey: string,
