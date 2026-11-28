@@ -56,6 +56,40 @@ describe('AwsConfiguration', () => {
       });
     });
 
+    it('uses the default publisher settings when they are missing', () => {
+      const result = AwsConfiguration.parse(validEnvironment);
+
+      expect(result.success && result.data.publisher).toEqual({
+        leaseSeconds: 30,
+        pollIntervalMilliseconds: 500,
+      });
+    });
+
+    it('reads the publisher settings', () => {
+      const result = AwsConfiguration.parse(
+        environmentWith({
+          OUTBOX_LEASE_SECONDS: '2',
+          OUTBOX_POLL_INTERVAL_MILLISECONDS: '50',
+        }),
+      );
+
+      expect(result.success && result.data.publisher).toEqual({
+        leaseSeconds: 2,
+        pollIntervalMilliseconds: 50,
+      });
+    });
+
+    it.each([
+      ['OUTBOX_LEASE_SECONDS', '0'],
+      ['OUTBOX_LEASE_SECONDS', '3601'],
+      ['OUTBOX_POLL_INTERVAL_MILLISECONDS', '9'],
+      ['OUTBOX_POLL_INTERVAL_MILLISECONDS', '60001'],
+    ])('rejects %s=%s', (variable, value) => {
+      expect(
+        AwsConfiguration.parse(environmentWith({ [variable]: value })).success,
+      ).toBe(false);
+    });
+
     it('reads the consumer settings', () => {
       const result = AwsConfiguration.parse(
         environmentWith({

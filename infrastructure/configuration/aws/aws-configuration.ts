@@ -15,6 +15,11 @@ const defaultMaximumReceiveCount = 5;
 const maximumRetryBaseDelaySeconds = 900;
 const defaultRetryBaseDelaySeconds = 1;
 const longestSqsWaitTimeSeconds = 20;
+const longestOutboxLeaseSeconds = 3_600;
+const defaultOutboxLeaseSeconds = 30;
+const shortestOutboxPollIntervalMilliseconds = 10;
+const longestOutboxPollIntervalMilliseconds = 60_000;
+const defaultOutboxPollIntervalMilliseconds = 500;
 
 const boundedWholeNumber = (
   minimum: number,
@@ -45,7 +50,22 @@ const awsEnvironmentSchema = z.object({
     longestSqsWaitTimeSeconds,
     longestSqsWaitTimeSeconds,
   ),
+  OUTBOX_LEASE_SECONDS: boundedWholeNumber(
+    1,
+    longestOutboxLeaseSeconds,
+    defaultOutboxLeaseSeconds,
+  ),
+  OUTBOX_POLL_INTERVAL_MILLISECONDS: boundedWholeNumber(
+    shortestOutboxPollIntervalMilliseconds,
+    longestOutboxPollIntervalMilliseconds,
+    defaultOutboxPollIntervalMilliseconds,
+  ),
 });
+
+export interface EventPublisherSettings {
+  readonly leaseSeconds: number;
+  readonly pollIntervalMilliseconds: number;
+}
 
 export interface QueueConsumerSettings extends WagerTransactionConsumerSettings {
   readonly waitTimeSeconds: number;
@@ -63,6 +83,7 @@ export class AwsConfiguration {
       readonly wageringEvents: string;
     },
     readonly consumer: QueueConsumerSettings,
+    readonly publisher: EventPublisherSettings,
   ) {}
 
   static parse(
@@ -87,6 +108,10 @@ export class AwsConfiguration {
             maximumReceiveCount: parsed.SQS_MAXIMUM_RECEIVE_COUNT,
             retryBaseDelaySeconds: parsed.SQS_RETRY_BASE_DELAY_SECONDS,
             waitTimeSeconds: parsed.SQS_WAIT_TIME_SECONDS,
+          },
+          {
+            leaseSeconds: parsed.OUTBOX_LEASE_SECONDS,
+            pollIntervalMilliseconds: parsed.OUTBOX_POLL_INTERVAL_MILLISECONDS,
           },
         ),
     );

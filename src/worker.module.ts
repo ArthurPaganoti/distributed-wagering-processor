@@ -1,11 +1,20 @@
 import { SQSClient } from '@aws-sdk/client-sqs';
+import { MikroORM } from '@mikro-orm/postgresql';
 import { Logger, Module } from '@nestjs/common';
 import { AwsConfiguration } from '../infrastructure/configuration/aws/aws-configuration.js';
 import { ConfigurationModule } from '../infrastructure/configuration/configuration.module.js';
 import { DatabaseModule } from '../infrastructure/database/database.module.js';
+import { MikroOrmOutboxStore } from '../infrastructure/database/repositories/mikro-orm-outbox-store.js';
 import { MessagingModule } from '../infrastructure/messaging/messaging.module.js';
+import { OutboxPublisherLoop } from '../infrastructure/messaging/outbox-publisher-loop.js';
+import {
+  maximumSqsBatchSize,
+  SqsEventPublisher,
+} from '../infrastructure/messaging/sqs-event-publisher.js';
 import { SqsQueuePoller } from '../infrastructure/messaging/sqs-queue-poller.js';
 import { SystemModule } from '../infrastructure/system/system.module.js';
+import { ClockPort } from './core/application/ports/clock.port.js';
+import { PublishOutboxMessagesUseCase } from './core/application/use-cases/publish-outbox-messages.use-case.js';
 import { RecordWagerTransactionFailureUseCase } from './modules/wagering/application/use-cases/record-wager-transaction-failure.use-case.js';
 import { SubmitWagerTransactionUseCase } from './modules/wagering/application/use-cases/submit-wager-transaction.use-case.js';
 import { WagerTransactionConsumer } from './modules/wagering/presentation/queue/wager-transaction-consumer.js';
@@ -13,6 +22,7 @@ import { wagerSubmissionProviders } from './wager-submission.providers.js';
 
 const queueBatchSize = 10;
 const pauseAfterFailureMilliseconds = 1_000;
+const millisecondsPerSecond = 1_000;
 
 @Module({
   imports: [ConfigurationModule, DatabaseModule, SystemModule, MessagingModule],
@@ -35,6 +45,46 @@ const pauseAfterFailureMilliseconds = 1_000;
           recordFailure,
           awsConfiguration.consumer,
           new Logger(WagerTransactionConsumer.name),
+        ),
+    },
+    {
+      provide: PublishOutboxMessagesUseCase,
+      inject: [MikroORM, SQSClient, ClockPort, AwsConfiguration],
+      useFactory: (
+        objectRelationalMapper: MikroORM,
+        queueClient: SQSClient,
+        clock: ClockPort,
+        awsConfiguration: AwsConfiguration,
+      ) =>
+        new PublishOutboxMessagesUseCase(
+          new MikroOrmOutboxStore(objectRelationalMapper),
+          new SqsEventPublisher(
+            queueClient,
+            awsConfiguration.queues.wageringEvents,
+          ),
+          clock,
+          {
+            batchSize: maximumSqsBatchSize,
+            leaseMilliseconds:
+              awsConfiguration.publisher.leaseSeconds * millisecondsPerSecond,
+          },
+        ),
+    },
+    {
+      provide: OutboxPublisherLoop,
+      inject: [PublishOutboxMessagesUseCase, AwsConfiguration],
+      useFactory: (
+        publishOutboxMessages: PublishOutboxMessagesUseCase,
+        awsConfiguration: AwsConfiguration,
+      ) =>
+        new OutboxPublisherLoop(
+          publishOutboxMessages,
+          {
+            idlePauseMilliseconds:
+              awsConfiguration.publisher.pollIntervalMilliseconds,
+            failurePauseMilliseconds: pauseAfterFailureMilliseconds,
+          },
+          new Logger(OutboxPublisherLoop.name),
         ),
     },
     {

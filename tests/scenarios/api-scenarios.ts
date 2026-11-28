@@ -3,6 +3,7 @@ import { SQL, type Subprocess } from 'bun';
 import { migrateTestDatabase } from '../support/migrated-test-database.js';
 import {
   createTestQueueClient,
+  TemporaryEventsQueue,
   TemporaryQueues,
   wagerTransactionRequested,
 } from '../support/temporary-queues.js';
@@ -40,8 +41,12 @@ let instances: Subprocess[] = [];
 let workers: Subprocess[] = [];
 let queueClient: SQSClient | undefined;
 let scenarioQueues: TemporaryQueues | undefined;
+let scenarioEventsQueue: TemporaryEventsQueue | undefined;
 const workerCount = 3;
 const scenarioVisibilityTimeoutSeconds = 3;
+const scenarioOutboxLeaseSeconds = 2;
+const scenarioOutboxPollIntervalMilliseconds = 100;
+const longLeaseSeconds = 60;
 let nextInstance = 0;
 
 function check(condition: boolean, description: string): void {
@@ -164,7 +169,7 @@ interface Operation {
 }
 
 function operationBody(wallet: TestWallet, operation: Operation): Json {
-  return {
+  const body: Json = {
     providerId: operation.providerId ?? 'provider-a',
     externalTransactionId:
       operation.externalTransactionId ?? unique('transaction'),
@@ -174,10 +179,33 @@ function operationBody(wallet: TestWallet, operation: Operation): Json {
     gameId: 'fortune-chimp',
     kind: operation.kind,
     money: money(operation.amount, operation.currency),
-    ...(operation.reference === undefined
-      ? {}
-      : { referenceExternalTransactionId: operation.reference }),
   };
+
+  if (operation.reference !== undefined) {
+    return { ...body, referenceExternalTransactionId: operation.reference };
+  }
+
+  return body;
+}
+
+const connectionResetCode = 'ECONNRESET';
+
+function isConnectionReset(error: unknown): boolean {
+  return error instanceof Error && error.message.includes(connectionResetCode);
+}
+
+async function retryingConnectionReset<T>(
+  request: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await request();
+  } catch (error) {
+    if (!isConnectionReset(error)) {
+      throw error;
+    }
+
+    return request();
+  }
 }
 
 async function submit(
@@ -187,19 +215,21 @@ async function submit(
 ): Promise<ApiAnswer & { externalTransactionId: string }> {
   const body = operationBody(wallet, operation);
   const externalTransactionId = String(body['externalTransactionId']);
-  const answer = await call(
-    'POST',
-    '/wagering/transactions',
-    {
-      body,
-      headers: {
-        'idempotency-key':
-          operation.idempotencyKey ??
-          `${String(body['providerId'])}:${externalTransactionId}`,
+  const request = () =>
+    call(
+      'POST',
+      '/wagering/transactions',
+      {
+        body,
+        headers: {
+          'idempotency-key':
+            operation.idempotencyKey ??
+            `${String(body['providerId'])}:${externalTransactionId}`,
+        },
       },
-    },
-    port,
-  );
+      port,
+    );
+  const answer = await retryingConnectionReset(request);
 
   return { ...answer, externalTransactionId };
 }
@@ -1841,11 +1871,11 @@ async function databaseInvariantScenarios(): Promise<void> {
       equal(
         (
           await database.unsafe(
-            'SELECT 1 FROM outbox_messages WHERE published_at IS NOT NULL',
+            'SELECT 1 FROM outbox_messages WHERE published_at < occurred_at',
           )
         ).length,
         0,
-        'nada publicado antes do publisher existir',
+        'nenhum evento publicado antes de acontecer',
       );
     },
   );
@@ -3178,13 +3208,9 @@ async function crashScenarios(): Promise<void> {
     'Postgres fora do ar e de volta: as instâncias respondem 503 e se recuperam sem reiniciar',
     async () => {
       const wallet = await openWallet('100.00');
-      const stop = Bun.spawn(['docker', 'stop', 'wagering-postgres'], {
-        stdout: 'ignore',
-        stderr: 'ignore',
-      });
 
       try {
-        await stop.exited;
+        await stopPostgres();
 
         for (const port of instancePorts) {
           const answer = await submit(
@@ -3211,24 +3237,10 @@ async function crashScenarios(): Promise<void> {
           );
         }
       } finally {
-        const start = Bun.spawn(['docker', 'start', 'wagering-postgres'], {
-          stdout: 'ignore',
-          stderr: 'ignore',
-        });
-
-        await start.exited;
+        await startPostgres();
       }
 
       await Promise.all(instancePorts.map((port) => waitUntilReady(port)));
-
-      for (let attempt = 0; attempt < 50; attempt += 1) {
-        try {
-          await database.unsafe('SELECT 1');
-          break;
-        } catch {
-          await Bun.sleep(200);
-        }
-      }
 
       for (const port of instancePorts) {
         const answer = await submit(
@@ -3254,10 +3266,11 @@ async function crashScenarios(): Promise<void> {
   );
 }
 
-function startWorker(): Subprocess {
+function startWorker(environment: Record<string, string> = {}): Subprocess {
   const queues = scenarioQueues;
+  const eventsQueue = scenarioEventsQueue;
 
-  if (queues === undefined) {
+  if (queues === undefined || eventsQueue === undefined) {
     throw new Error('the scenario queues were not created');
   }
 
@@ -3270,6 +3283,12 @@ function startWorker(): Subprocess {
       SQS_WAIT_TIME_SECONDS: '1',
       SQS_RETRY_BASE_DELAY_SECONDS: '1',
       SQS_MAXIMUM_RECEIVE_COUNT: '5',
+      WAGERING_EVENTS_QUEUE: eventsQueue.queueName,
+      OUTBOX_LEASE_SECONDS: String(scenarioOutboxLeaseSeconds),
+      OUTBOX_POLL_INTERVAL_MILLISECONDS: String(
+        scenarioOutboxPollIntervalMilliseconds,
+      ),
+      ...environment,
     },
     stdout: 'pipe',
     stderr: 'ignore',
@@ -4008,36 +4027,18 @@ async function queueScenarios(): Promise<void> {
     'fila: Postgres parado enquanto mensagens chegam, os workers tentam de novo e aplicam tudo quando ele volta',
     async () => {
       const wallet = await openWallet('100.00');
-      const stop = Bun.spawn(['docker', 'stop', 'wagering-postgres'], {
-        stdout: 'ignore',
-        stderr: 'ignore',
-      });
       const messages = Array.from({ length: 10 }, () =>
         queueOperation(wallet, { kind: 'BET', amount: '1.00' }),
       );
 
       try {
-        await stop.exited;
+        await stopPostgres();
         await Promise.all(messages.map((message) => sendToQueue(message.body)));
         await Bun.sleep(3_000);
       } finally {
-        const start = Bun.spawn(['docker', 'start', 'wagering-postgres'], {
-          stdout: 'ignore',
-          stderr: 'ignore',
-        });
-
-        await start.exited;
+        await startPostgres();
       }
 
-      await waitFor(async () => {
-        try {
-          await database.unsafe('SELECT 1');
-
-          return true;
-        } catch {
-          return false;
-        }
-      });
       check(
         await waitFor(
           async () => (await ledgerCounts(wallet.id)).debits === 10,
@@ -4058,6 +4059,521 @@ async function queueScenarios(): Promise<void> {
       'fila principal vazia',
     );
   });
+}
+
+interface OutboxRow {
+  readonly id: string;
+  readonly aggregate_id: string;
+  readonly payload: Json;
+  readonly attempts: number;
+  readonly next_attempt_at: Date | null;
+  readonly published_at: Date | null;
+}
+
+async function outboxRowsOf(walletId: string): Promise<OutboxRow[]> {
+  return (await database.unsafe(
+    `SELECT id::text, aggregate_id::text, payload, attempts, next_attempt_at, published_at
+     FROM outbox_messages
+     WHERE aggregate_id::text = $1 OR payload -> 'data' ->> 'walletId' = $1
+     ORDER BY occurred_at, id`,
+    [walletId],
+  )) as OutboxRow[];
+}
+
+async function pendingOutboxCount(): Promise<number> {
+  const [row] = (await database.unsafe(
+    'SELECT count(*)::int AS total FROM outbox_messages WHERE published_at IS NULL',
+  )) as { total: number }[];
+
+  return row?.total ?? 0;
+}
+
+async function everyEventPublished(walletId: string): Promise<boolean> {
+  const rows = await outboxRowsOf(walletId);
+
+  return rows.length > 0 && rows.every((row) => row.published_at !== null);
+}
+
+interface ReceivedEvent {
+  readonly eventId: string;
+  readonly groupId: string;
+  readonly deduplicationId: string;
+  readonly body: Json;
+}
+
+const receivedEvents: ReceivedEvent[] = [];
+
+async function collectEvents(): Promise<void> {
+  const messages = (await scenarioEventsQueue?.drain()) ?? [];
+
+  receivedEvents.push(
+    ...messages.map((message) => {
+      const body = JSON.parse(message.Body ?? '{}') as Json;
+
+      return {
+        eventId: String(body['eventId']),
+        groupId: String(message.Attributes?.MessageGroupId),
+        deduplicationId: String(message.Attributes?.MessageDeduplicationId),
+        body,
+      };
+    }),
+  );
+}
+
+async function receivedEventsOf(
+  rows: readonly OutboxRow[],
+): Promise<ReceivedEvent[]> {
+  const expectedIds = new Set(rows.map((row) => row.id));
+
+  await collectEvents();
+
+  return receivedEvents.filter((event) => expectedIds.has(event.eventId));
+}
+
+function eventTypesOf(received: readonly ReceivedEvent[]): string[] {
+  return received
+    .map((event) => String(event.body['eventType']))
+    .sort((left, right) => left.localeCompare(right));
+}
+
+function checkEachEventArrivedOnce(
+  rows: readonly OutboxRow[],
+  received: readonly ReceivedEvent[],
+): void {
+  const receivedIds = received.map((event) => event.eventId);
+  const missing = rows.filter((row) => !receivedIds.includes(row.id));
+
+  equal(received.length, rows.length, 'um evento recebido por linha da outbox');
+  equal(
+    new Set(receivedIds).size,
+    receivedIds.length,
+    'nenhum evento repetido',
+  );
+  equal(missing.length, 0, 'nenhum evento perdido');
+}
+
+async function stopPostgres(): Promise<void> {
+  const stop = Bun.spawn(['docker', 'stop', 'wagering-postgres'], {
+    stdout: 'ignore',
+    stderr: 'ignore',
+  });
+
+  await stop.exited;
+}
+
+async function startPostgres(): Promise<void> {
+  const start = Bun.spawn(['docker', 'start', 'wagering-postgres'], {
+    stdout: 'ignore',
+    stderr: 'ignore',
+  });
+
+  await start.exited;
+  await waitFor(async () => {
+    try {
+      await database.unsafe('SELECT 1');
+
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+type LoneWorkerStarter = (environment?: Record<string, string>) => Subprocess;
+
+async function whileWorkersStopped(
+  work: (startLoneWorker: LoneWorkerStarter) => Promise<void>,
+): Promise<void> {
+  const loneWorkers: Subprocess[] = [];
+  const startLoneWorker: LoneWorkerStarter = (environment = {}) => {
+    const worker = startWorker(environment);
+
+    loneWorkers.push(worker);
+
+    return worker;
+  };
+
+  await stopWorkers();
+
+  try {
+    await work(startLoneWorker);
+  } finally {
+    for (const worker of loneWorkers) {
+      worker.kill('SIGKILL');
+    }
+
+    await Promise.all(loneWorkers.map((worker) => worker.exited));
+
+    if (workers.length === 0) {
+      await startWorkers();
+    }
+  }
+}
+
+async function outboxScenarios(): Promise<void> {
+  await scenario(
+    'outbox: os eventos das mensagens da fila foram todos publicados',
+    async () => {
+      check(
+        await waitFor(async () => (await pendingOutboxCount()) === 0, 40_000),
+        'nenhum evento pendente na outbox',
+      );
+    },
+  );
+
+  await scenario(
+    'outbox: os eventos de uma BET pela API chegam uma vez na fila de eventos, com o envelope gravado, o eventId como deduplicação e o aggregateId como grupo',
+    async () => {
+      const wallet = await openWallet('100.00');
+      const bet = await submit(wallet, { kind: 'BET', amount: '25.00' });
+
+      equal(bet.status, 200, 'status da BET');
+      check(
+        await waitFor(() => everyEventPublished(wallet.id)),
+        'os eventos foram marcados como publicados',
+      );
+
+      const rows = await outboxRowsOf(wallet.id);
+      const received = await receivedEventsOf(rows);
+
+      equal(rows.length, 4, 'abertura e BET, dois eventos cada');
+      checkEachEventArrivedOnce(rows, received);
+
+      for (const row of rows) {
+        const event = received.find((entry) => entry.eventId === row.id);
+
+        equal(event?.body, row.payload, `o envelope de ${row.id} é o gravado`);
+        equal(event?.deduplicationId, row.id, 'deduplicação pelo eventId');
+        equal(event?.groupId, row.aggregate_id, 'grupo pelo aggregateId');
+        equal(row.attempts, 0, 'publicado na primeira tentativa');
+      }
+
+      equal(
+        eventTypesOf(received),
+        [
+          'WagerTransactionProcessed',
+          'WagerTransactionProcessed',
+          'WalletBalanceChanged',
+          'WalletBalanceChanged',
+        ],
+        'tipos dos eventos',
+      );
+    },
+  );
+
+  await scenario(
+    'outbox: um pedido rejeitado publica só o WagerTransactionRejected, e um repetido não publica nada',
+    async () => {
+      const wallet = await openWallet('10.00');
+      const operation = {
+        kind: 'BET',
+        amount: '50.00',
+        externalTransactionId: unique('transaction'),
+      };
+      const rejected = await submit(wallet, operation);
+      const replay = await submit(wallet, operation);
+
+      equal(rejected.status, 422, 'status da rejeição');
+      equal(replay.body['idempotentReplay'], true, 'o repetido é replay');
+      check(
+        await waitFor(() => everyEventPublished(wallet.id)),
+        'os eventos foram publicados',
+      );
+
+      const rows = await outboxRowsOf(wallet.id);
+      const received = await receivedEventsOf(rows);
+
+      checkEachEventArrivedOnce(rows, received);
+      equal(
+        eventTypesOf(received),
+        [
+          'WagerTransactionProcessed',
+          'WagerTransactionRejected',
+          'WalletBalanceChanged',
+        ],
+        'abertura e rejeição, sem nada do replay',
+      );
+    },
+  );
+
+  await scenario(
+    'outbox: 100 BETs simultâneas em três APIs, os três workers publicam cada evento exatamente uma vez',
+    async () => {
+      const wallet = await openWallet('1000.00');
+      const answers = await Promise.all(
+        Array.from({ length: 100 }, (_value, index) =>
+          submit(
+            wallet,
+            { kind: 'BET', amount: '1.00' },
+            instancePorts[index % instancePorts.length],
+          ),
+        ),
+      );
+
+      equal(
+        answers.filter((answer) => answer.status === 200).length,
+        100,
+        'BETs processadas',
+      );
+      check(
+        await waitFor(() => everyEventPublished(wallet.id), 40_000),
+        'todos os eventos foram publicados',
+      );
+
+      const rows = await outboxRowsOf(wallet.id);
+
+      equal(rows.length, 202, 'dois eventos por operação');
+      checkEachEventArrivedOnce(rows, await receivedEventsOf(rows));
+    },
+  );
+
+  await scenario(
+    'outbox: fila de eventos fora do alcance, o publisher soma tentativas com backoff e publica quando ela volta',
+    () =>
+      whileWorkersStopped(async (startLoneWorker) => {
+        const brokenWorker = startLoneWorker({
+          WAGERING_EVENTS_QUEUE: `missing-events-${crypto.randomUUID()}.fifo`,
+        });
+        const wallet = await openWallet('100.00');
+
+        await submit(wallet, { kind: 'BET', amount: '10.00' });
+        check(
+          await waitFor(async () =>
+            (await outboxRowsOf(wallet.id)).every((row) => row.attempts >= 2),
+          ),
+          'cada evento falhou pelo menos duas vezes',
+        );
+
+        const failedRows = await outboxRowsOf(wallet.id);
+        const now = Date.now();
+
+        check(
+          failedRows.every((row) => row.published_at === null),
+          'nenhum evento marcado como publicado',
+        );
+        check(
+          failedRows.every(
+            (row) =>
+              row.next_attempt_at !== null &&
+              new Date(row.next_attempt_at).getTime() > now - 1_000,
+          ),
+          'cada evento tem uma próxima tentativa agendada',
+        );
+
+        brokenWorker.kill('SIGTERM');
+        equal(await brokenWorker.exited, 0, 'o worker quebrado saiu com 0');
+        await startWorkers();
+        check(
+          await waitFor(() => everyEventPublished(wallet.id), 40_000),
+          'publicados quando a fila voltou',
+        );
+
+        const rows = await outboxRowsOf(wallet.id);
+
+        checkEachEventArrivedOnce(rows, await receivedEventsOf(rows));
+        console.log(
+          `         tentativas antes de publicar: ${rows.map((row) => String(row.attempts)).join(', ')}`,
+        );
+      }),
+  );
+
+  await scenario(
+    'outbox: worker morto com kill -9 no meio da publicação, outro assume depois do lease e nenhum evento se perde nem chega duplicado',
+    () =>
+      whileWorkersStopped(async (startLoneWorker) => {
+        const wallet = await openWallet('1000.00');
+        const answers = await Promise.all(
+          Array.from({ length: 300 }, (_value, index) =>
+            submit(
+              wallet,
+              { kind: 'BET', amount: '1.00' },
+              instancePorts[index % instancePorts.length],
+            ),
+          ),
+        );
+
+        equal(
+          answers.filter((answer) => answer.status === 200).length,
+          300,
+          'BETs processadas sem worker rodando',
+        );
+
+        const publishedCount = async () =>
+          (await outboxRowsOf(wallet.id)).filter(
+            (row) => row.published_at !== null,
+          ).length;
+        const victim = startLoneWorker();
+
+        await waitFor(async () => (await publishedCount()) >= 20);
+        victim.kill('SIGKILL');
+        await victim.exited;
+
+        const publishedAtKill = await publishedCount();
+
+        check(
+          publishedAtKill > 0 && publishedAtKill < 602,
+          `o worker morreu no meio: ${String(publishedAtKill)} de 602`,
+        );
+        console.log(
+          `         ${String(publishedAtKill)} de 602 eventos estavam publicados quando o worker morreu`,
+        );
+        await startWorkers();
+        check(
+          await waitFor(() => everyEventPublished(wallet.id), 60_000),
+          'todos publicados no fim',
+        );
+
+        const rows = await outboxRowsOf(wallet.id);
+
+        equal(rows.length, 602, 'dois eventos por operação');
+        checkEachEventArrivedOnce(rows, await receivedEventsOf(rows));
+      }),
+  );
+
+  await scenario(
+    'outbox: SIGTERM no meio da publicação, o worker grava a rodada em andamento antes de sair',
+    () =>
+      whileWorkersStopped(async (startLoneWorker) => {
+        const wallet = await openWallet('1000.00');
+        const answers = await Promise.all(
+          Array.from({ length: 300 }, (_value, index) =>
+            submit(
+              wallet,
+              { kind: 'BET', amount: '1.00' },
+              instancePorts[index % instancePorts.length],
+            ),
+          ),
+        );
+
+        equal(
+          answers.filter((answer) => answer.status === 200).length,
+          300,
+          'BETs processadas sem worker rodando',
+        );
+
+        const publishedCount = async () =>
+          (await outboxRowsOf(wallet.id)).filter(
+            (row) => row.published_at !== null,
+          ).length;
+        const stopping = startLoneWorker({
+          OUTBOX_LEASE_SECONDS: String(longLeaseSeconds),
+        });
+
+        await waitFor(async () => (await publishedCount()) >= 20);
+        stopping.kill('SIGTERM');
+        equal(await stopping.exited, 0, 'saiu com 0');
+
+        const rows = await outboxRowsOf(wallet.id);
+        const publishedAtStop = rows.filter(
+          (row) => row.published_at !== null,
+        ).length;
+        const leasedWithoutRecord = rows.filter(
+          (row) =>
+            row.published_at === null &&
+            row.attempts === 0 &&
+            row.next_attempt_at !== null,
+        );
+
+        check(
+          publishedAtStop > 0 && publishedAtStop < 602,
+          `parou no meio: ${String(publishedAtStop)} de 602`,
+        );
+        console.log(
+          `         ${String(publishedAtStop)} de 602 eventos estavam publicados quando o worker parou`,
+        );
+        equal(
+          leasedWithoutRecord.length,
+          0,
+          'nenhum evento ficou reservado sem registro',
+        );
+        await startWorkers();
+        check(
+          await waitFor(() => everyEventPublished(wallet.id), 60_000),
+          'os outros workers publicaram o resto',
+        );
+        checkEachEventArrivedOnce(rows, await receivedEventsOf(rows));
+      }),
+  );
+
+  await scenario(
+    'outbox: Postgres parado com os workers rodando, o publisher continua vivo e publica o que chega depois da volta',
+    async () => {
+      try {
+        await stopPostgres();
+        await Bun.sleep(3_000);
+      } finally {
+        await startPostgres();
+      }
+
+      check(
+        workers.every((worker) => worker.exitCode === null),
+        'nenhum worker caiu',
+      );
+
+      const wallet = await openWallet('100.00');
+      const bet = await submit(wallet, { kind: 'BET', amount: '5.00' });
+
+      equal(bet.status, 200, 'BET depois da volta');
+      check(
+        await waitFor(() => everyEventPublished(wallet.id), 40_000),
+        'eventos publicados depois da volta',
+      );
+
+      const rows = await outboxRowsOf(wallet.id);
+
+      checkEachEventArrivedOnce(rows, await receivedEventsOf(rows));
+    },
+  );
+
+  await scenario(
+    'outbox: o banco recusa mudar o evento gravado, despublicar ou perder tentativas',
+    async () => {
+      const wallet = await openWallet('10.00');
+
+      await waitFor(() => everyEventPublished(wallet.id));
+
+      const [row] = await outboxRowsOf(wallet.id);
+      const changes = [
+        [`payload = '{}'::jsonb`, 'cannot change the event it carries'],
+        ["event_type = 'Other'", 'cannot change the event it carries'],
+        ['published_at = NULL', 'was already published'],
+        ['attempts = -1 + attempts', 'cannot lose attempts'],
+      ];
+
+      for (const [assignment, expectedMessage] of changes) {
+        let message = '';
+
+        try {
+          await database.unsafe(
+            `UPDATE outbox_messages SET ${String(assignment)} WHERE id = $1::uuid`,
+            [row?.id],
+          );
+        } catch (error) {
+          message = String(error);
+        }
+
+        check(
+          message.includes(String(expectedMessage)),
+          `${String(assignment)} recusado: ${message}`,
+        );
+      }
+    },
+  );
+
+  await scenario(
+    'outbox: no fim, nenhum evento ficou pendente e nenhum chegou duas vezes',
+    async () => {
+      check(
+        await waitFor(async () => (await pendingOutboxCount()) === 0, 40_000),
+        'outbox sem pendentes',
+      );
+      await collectEvents();
+
+      const eventIds = receivedEvents.map((event) => event.eventId);
+
+      equal(new Set(eventIds).size, eventIds.length, 'nenhum evento repetido');
+    },
+  );
 }
 
 async function main(): Promise<void> {
@@ -4085,8 +4601,10 @@ async function main(): Promise<void> {
       maximumReceiveCount: 5,
       visibilityTimeoutSeconds: scenarioVisibilityTimeoutSeconds,
     });
+    scenarioEventsQueue = await TemporaryEventsQueue.create(queueClient);
     await startWorkers();
     await queueScenarios();
+    await outboxScenarios();
     await stopWorkers();
     await infrastructureFailureScenarios();
     await databaseInvariantScenarios();
@@ -4094,6 +4612,7 @@ async function main(): Promise<void> {
     await stopWorkers();
     await stopInstances();
     await scenarioQueues?.delete();
+    await scenarioEventsQueue?.delete();
     queueClient?.destroy();
     await database.close();
   }

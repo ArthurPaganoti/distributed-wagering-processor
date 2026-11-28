@@ -1,5 +1,6 @@
 import {
   CreateQueueCommand,
+  DeleteMessageBatchCommand,
   DeleteQueueCommand,
   GetQueueAttributesCommand,
   type Message,
@@ -139,5 +140,65 @@ export class TemporaryQueues {
     );
 
     return answer.Messages ?? [];
+  }
+}
+
+export class TemporaryEventsQueue {
+  private constructor(
+    readonly client: SQSClient,
+    readonly queueName: string,
+    readonly queueUrl: string,
+  ) {}
+
+  static async create(client: SQSClient): Promise<TemporaryEventsQueue> {
+    const queueName = `test-wagering-events-${crypto.randomUUID()}.fifo`;
+    const queue = await client.send(
+      new CreateQueueCommand({
+        QueueName: queueName,
+        Attributes: { FifoQueue: 'true' },
+      }),
+    );
+
+    return new TemporaryEventsQueue(client, queueName, queue.QueueUrl ?? '');
+  }
+
+  async drain(): Promise<Message[]> {
+    const received: Message[] = [];
+
+    for (;;) {
+      const answer = await this.client.send(
+        new ReceiveMessageCommand({
+          QueueUrl: this.queueUrl,
+          MaxNumberOfMessages: 10,
+          WaitTimeSeconds: 1,
+          VisibilityTimeout: 60,
+          MessageSystemAttributeNames: [
+            'MessageGroupId',
+            'MessageDeduplicationId',
+          ],
+        }),
+      );
+      const messages = answer.Messages ?? [];
+
+      if (messages.length === 0) {
+        return received;
+      }
+
+      received.push(...messages);
+
+      await this.client.send(
+        new DeleteMessageBatchCommand({
+          QueueUrl: this.queueUrl,
+          Entries: messages.map((message, index) => ({
+            Id: String(index),
+            ReceiptHandle: message.ReceiptHandle,
+          })),
+        }),
+      );
+    }
+  }
+
+  async delete(): Promise<void> {
+    await this.client.send(new DeleteQueueCommand({ QueueUrl: this.queueUrl }));
   }
 }

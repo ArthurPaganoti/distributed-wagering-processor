@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { migrateTestDatabase } from '../support/migrated-test-database.js';
 import {
   createTestQueueClient,
+  TemporaryEventsQueue,
   TemporaryQueues,
   wagerTransactionRequested,
 } from '../support/temporary-queues.js';
@@ -12,6 +13,11 @@ import { WageringTestApplication } from '../support/wagering-test-application.js
 let application: WageringTestApplication;
 let client: SQSClient;
 let queues: TemporaryQueues;
+let eventsQueue: TemporaryEventsQueue;
+
+type EventBody = Record<string, unknown> & {
+  readonly data?: Record<string, unknown>;
+};
 
 beforeAll(async () => {
   await migrateTestDatabase();
@@ -21,28 +27,52 @@ beforeAll(async () => {
     maximumReceiveCount: 3,
     visibilityTimeoutSeconds: 5,
   });
+  eventsQueue = await TemporaryEventsQueue.create(client);
 });
 
 afterAll(async () => {
   await queues.delete();
+  await eventsQueue.delete();
   client.destroy();
   await application.stop();
 });
 
-function startWorker() {
+function startWorker(environment: Record<string, string> = {}) {
   return Bun.spawn(['bun', 'src/worker.ts'], {
     env: {
       ...process.env,
       ...testEnvironment,
       WAGER_TRANSACTIONS_QUEUE: queues.queueName,
       WAGER_TRANSACTIONS_DEAD_LETTER_QUEUE: queues.deadLetterQueueName,
+      WAGERING_EVENTS_QUEUE: eventsQueue.queueName,
       SQS_WAIT_TIME_SECONDS: '1',
       SQS_RETRY_BASE_DELAY_SECONDS: '0',
       SQS_MAXIMUM_RECEIVE_COUNT: '3',
+      OUTBOX_POLL_INTERVAL_MILLISECONDS: '100',
+      ...environment,
     },
     stdout: 'pipe',
     stderr: 'pipe',
   });
+}
+
+async function publishedEventTypesOf(walletId: string): Promise<string[]> {
+  const eventTypes: string[] = [];
+
+  for (let attempt = 0; attempt < 20 && eventTypes.length < 4; attempt += 1) {
+    const messages = await eventsQueue.drain();
+    const bodies = messages.map(
+      (message) => JSON.parse(message.Body ?? '{}') as EventBody,
+    );
+
+    eventTypes.push(
+      ...bodies
+        .filter((body) => body.data?.['walletId'] === walletId)
+        .map((body) => String(body['eventType'])),
+    );
+  }
+
+  return eventTypes.sort((left, right) => left.localeCompare(right));
 }
 
 describe('Worker process', () => {
@@ -74,6 +104,7 @@ describe('Worker process', () => {
       balance = (await application.inspector.ledgerSummary(wallet.id)).balance;
     }
 
+    const publishedEventTypes = await publishedEventTypesOf(wallet.id);
     const stoppingAt = Date.now();
 
     worker.kill('SIGTERM');
@@ -83,6 +114,12 @@ describe('Worker process', () => {
     const output = await new Response(worker.stdout).text();
 
     expect(balance).toBe('60.00');
+    expect(publishedEventTypes).toEqual([
+      'WagerTransactionProcessed',
+      'WagerTransactionProcessed',
+      'WalletBalanceChanged',
+      'WalletBalanceChanged',
+    ]);
     expect(exitCode).toBe(0);
     expect(output).toContain(
       'Received SIGTERM, finishing the messages in progress',
@@ -91,4 +128,25 @@ describe('Worker process', () => {
     expect(Date.now() - stoppingAt).toBeLessThan(5_000);
     expect(await queues.pending()).toHaveLength(0);
   }, 30_000);
+
+  it.each([
+    ['OUTBOX_LEASE_SECONDS', '0'],
+    ['OUTBOX_LEASE_SECONDS', 'not-a-number'],
+    ['OUTBOX_POLL_INTERVAL_MILLISECONDS', '5'],
+  ])(
+    'refuses to start and explains the problem when %s is %s',
+    async (variable, value) => {
+      const worker = startWorker({ [variable]: value });
+
+      const exitCode = await worker.exited;
+      const output =
+        (await new Response(worker.stdout).text()) +
+        (await new Response(worker.stderr).text());
+
+      expect(exitCode).not.toBe(0);
+      expect(output).toContain('Invalid environment configuration');
+      expect(output).toContain(variable);
+    },
+    30_000,
+  );
 });

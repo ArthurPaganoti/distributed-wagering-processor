@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { type INestApplicationContext, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { OutboxPublisherLoop } from '../infrastructure/messaging/outbox-publisher-loop.js';
 import { SqsQueuePoller } from '../infrastructure/messaging/sqs-queue-poller.js';
 import { WorkerModule } from './worker.module.js';
 
@@ -32,8 +33,11 @@ async function bootstrap() {
   }
 
   await application.get(SqsQueuePoller).start();
+  application.get(OutboxPublisherLoop).start();
 
-  logger.log('Consuming the wager transactions queue');
+  logger.log(
+    'Consuming the wager transactions queue and publishing the outbox',
+  );
 }
 
 await bootstrap();
