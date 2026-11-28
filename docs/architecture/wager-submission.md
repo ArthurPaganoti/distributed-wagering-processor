@@ -153,6 +153,10 @@ Na mesma transação, entram na outbox:
 Os eventos levam o `correlationId` do pedido e, quando a transação vem da fila, o `causationId`, que é
 o `messageId` da mensagem.
 
+Quando a transação termina, o processador também acorda as pendentes que esperam por ela, para o
+worker de pendentes aplicá-las na hora (veja
+[referências pendentes](pending-references.md#a-referência-que-chega-acorda-a-pendente)).
+
 Se o processador recebe uma transação que já está em `PENDING_REFERENCE` e a referência continua
 faltando, nada muda e nenhum evento sai. Isso é para o worker de pendentes, que conta a tentativa
 e agenda a próxima (veja [referências pendentes](pending-references.md)).

@@ -60,7 +60,8 @@ algum dia o código errar, só o primeiro estorno consegue gravar `PROCESSED`, e
 erro de unicidade.
 
 Também há um índice para o worker achar as transações em `PENDING_REFERENCE` já vencidas, por
-`next_reference_attempt_at` e `created_at`, e outro para listar as transações de uma wallet.
+`next_reference_attempt_at` e `created_at`, outro para achar as pendentes que esperam uma
+transação, por provedor e referência, e outro para listar as transações de uma wallet.
 
 As colunas `reference_attempts` e `next_reference_attempt_at` guardam as tentativas do worker de
 pendentes:

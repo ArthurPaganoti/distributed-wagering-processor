@@ -112,6 +112,34 @@ dos workers não queima as tentativas: o tempo parado não conta, só as tentati
 aconteceram. Os quatro valores vêm de variáveis de ambiente (veja [configuração](#configuração)),
 e o script de cenários usa valores curtos para esgotar as tentativas em segundos.
 
+## A referência que chega acorda a pendente
+
+O backoff serve para quando a referência ainda não existe. Mas, se uma pendente já está esperando
+4 minutos pela próxima tentativa e a referência chega agora, não faz sentido esperar esses 4
+minutos. Por isso, toda vez que uma transação termina, as pendentes que esperam por ela vencem na
+hora:
+
+- quando a submissão ou o worker de pendentes deixa uma transação `PROCESSED` ou `REJECTED`;
+- quando o worker de pendentes rejeita uma pendente por tentativas esgotadas ou por
+  `AMOUNT_OUT_OF_RANGE`, o que acorda, por exemplo, um `ROLLBACK` que esperava aquele `REFUND`;
+- quando o consumidor da fila grava uma transação como `FAILED`.
+
+Uma transação que só passa a esperar a própria referência não acorda ninguém, porque ainda não
+terminou.
+
+Acordar é zerar o `next_reference_attempt_at` das pendentes do mesmo provedor cuja referência é a
+transação que terminou (`makeWaitingReferencesDue`). Isso acontece na mesma transação SQL que
+termina a referência, então só vale depois do `COMMIT`, e o worker pega essas pendentes na rodada
+seguinte, em menos de um segundo.
+
+O `UPDATE` usa `FOR UPDATE SKIP LOCKED`. Se uma pendente estiver travada por outro worker naquele
+instante, ela é pulada, e a submissão nunca espera por ela. A pendente pulada segue o horário que
+tinha: perde só a velocidade, nunca a correção. Um índice parcial por provedor e referência, só nas
+pendentes, deixa essa busca rápida, já que ela roda em toda transação que termina.
+
+Acordar uma pendente que outro worker reservou é seguro. O lease é só uma otimização, e a garantia
+vem da wallet travada e da releitura da transação, explicadas acima.
+
 ## As colunas novas
 
 A migration `add_pending_reference_attempts` acrescenta duas colunas à `wager_transactions`:
@@ -130,6 +158,7 @@ E as garantias no banco:
 | Fora de `PENDING_REFERENCE`, nada agendado | `CHECK` de que `next_reference_attempt_at` é vazia nos outros estados |
 | Tentativas só sobem | A trigger de `UPDATE` da tabela ganhou essa regra |
 | Busca rápida das vencidas | O índice parcial das pendentes passou a ser por `next_reference_attempt_at` e `created_at` |
+| Busca rápida de quem espera uma transação | O índice parcial `wager_transactions_pending_by_reference`, por provedor e referência, de uma migration própria |
 
 Coloquei as colunas na própria `wager_transactions`, e não numa tabela à parte, porque as tentativas
 fazem parte da regra de negócio da transação: é o domínio que decide quando desistir e com qual
@@ -145,10 +174,6 @@ transação. O id da transação liga os eventos do worker ao evento de pendente
 
 ## Limitações
 
-- **A referência que chega não acorda a pendente.** Se uma pendente já está esperando 4 minutos
-  pela próxima tentativa, a referência que chega agora só é usada nessa próxima tentativa. Uma
-  melhoria seria a submissão zerar o `next_reference_attempt_at` das pendentes que esperam a
-  transação que acabou de ser processada.
 - **O pedido original perde a correlação.** Explicado em [origem dos eventos](#origem-dos-eventos).
 - **Uma pendente travada por um bug volta a cada lease.** Se o processamento de uma transação
   sempre lançar um erro inesperado, que não seja de negócio, ela volta a cada 30 segundos, sem somar
@@ -184,5 +209,5 @@ transação. O id da transação liga os eventos do worker ao evento de pendente
 | `tests/unit/modules/wagering/application/use-cases/retry-pending-references.use-case.spec.ts` | Cada resultado da tentativa, os eventos, a transação que já terminou e a falha de uma transação sem derrubar o lote |
 | `tests/integration/database/schema/wager-transactions.integration.spec.ts` | Cada garantia nova no banco |
 | `tests/integration/database/migrations.integration.spec.ts` | A migration sobe, desce e mantém a trigger original quando desfeita |
-| `tests/integration/wagering/pending-reference-retry.integration.spec.ts` | Com o Postgres: a reserva, o lease, duas reservas simultâneas, dois workers sobre a mesma pendente, um `REFUND` e um `ROLLBACK` da mesma `BET`, a troca de worker depois de uma queda e a referência chegando no meio da tentativa |
-| `tests/scenarios/api-scenarios.ts` | Com as APIs e os workers de verdade: cada tipo chegando antes da referência, o limite esgotado com o evento na fila de eventos, 60 pendentes disputadas por três workers, um worker morto com `kill -9` no meio e o Postgres parado |
+| `tests/integration/wagering/pending-reference-retry.integration.spec.ts` | Com o Postgres: a reserva, o lease, duas reservas simultâneas, dois workers sobre a mesma pendente, um `REFUND` e um `ROLLBACK` da mesma `BET`, a troca de worker depois de uma queda, a referência chegando no meio da tentativa, a pendente acordada pela referência e a pendente travada que é pulada sem espera |
+| `tests/scenarios/api-scenarios.ts` | Com as APIs e os workers de verdade: cada tipo chegando antes da referência, a pendente agendada para daqui a uma hora aplicada em segundos quando a referência chega, o limite esgotado com o evento na fila de eventos, 60 pendentes disputadas por três workers, um worker morto com `kill -9` no meio e o Postgres parado |

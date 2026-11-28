@@ -305,7 +305,11 @@ fora de ordem costuma durar segundos, oito minutos cobrem uma queda curta de fil
 um estorno não deve ficar escondido por horas. Esgotado o limite, ela é rejeitada com
 `REFERENCE_NOT_FOUND`, ou `REFERENCE_NOT_PROCESSED` se a referência existe mas não terminou, e o
 `WagerTransactionRejected` vai para a outbox. Se a referência chega mas o crédito passaria do maior saldo
-possível, a pendente é rejeitada com `AMOUNT_OUT_OF_RANGE`, em vez de ficar tentando para sempre. As tentativas ficam na própria `wager_transactions`,
+possível, a pendente é rejeitada com `AMOUNT_OUT_OF_RANGE`, em vez de ficar tentando para sempre.
+
+O backoff vale enquanto a referência não existe. Quando uma transação termina, as pendentes que
+esperam por ela vencem na hora, na mesma transação SQL, e o worker as aplica na rodada seguinte.
+Esse `UPDATE` usa `SKIP LOCKED`, então a submissão nunca espera por uma pendente travada. As tentativas ficam na própria `wager_transactions`,
 protegidas por `CHECK` e pela trigger.
 
 Detalhes: [docs/architecture/pending-references.md](docs/architecture/pending-references.md)
