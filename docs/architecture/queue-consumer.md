@@ -8,7 +8,8 @@ cada tipo de erro.
 ## Um processo separado
 
 O worker é um ponto de entrada próprio, o `src/worker.ts`. Ele monta o `WorkerModule`, que tem o
-banco, a fila e os casos de uso, mas nenhuma rota HTTP. A API e o worker são processos separados,
+banco, a fila e os casos de uso, mas nenhuma rota HTTP. O mesmo processo também roda o
+[publisher da outbox](outbox-publisher.md). A API e o worker são processos separados,
 saem do mesmo código e podem ter quantas instâncias forem precisas.
 
 | Comando | O que faz |
@@ -123,7 +124,8 @@ No SIGTERM ou no SIGINT, o worker:
 2. termina a mensagem que está processando, com o ack;
 3. devolve as outras mensagens do lote para a fila (`ChangeMessageVisibility` com zero), para outro
    worker pegar na hora;
-4. fecha o banco e a fila e sai com o código 0.
+4. para o publisher da outbox depois da rodada em andamento;
+5. fecha o banco e a fila e sai com o código 0.
 
 Uma mensagem nunca é cortada no meio: ou ela termina, ou volta para a fila sem efeito.
 
@@ -162,5 +164,5 @@ desafio pede.
 | `tests/unit/modules/wagering/presentation/queue/` | A leitura da mensagem e cada decisão do consumidor, inclusive o backoff e o limite |
 | `tests/unit/modules/wagering/application/use-cases/queue-delivery.use-case.spec.ts` | A inbox no caso de uso e a gravação do `FAILED` |
 | `tests/integration/messaging/wager-transaction-worker.integration.spec.ts` | O worker com filas temporárias no MiniStack e o Postgres: ack, entrega repetida, morte entre o commit e o ack, DLQ, retry, `FAILED` e parada |
-| `tests/end-to-end/worker.end-to-end.spec.ts` | O `src/worker.ts` como processo de verdade, saindo com 0 no SIGTERM |
+| `tests/end-to-end/worker.end-to-end.spec.ts` | O `src/worker.ts` como processo de verdade: consome a fila, publica os eventos, sai com 0 no SIGTERM e recusa subir com configuração inválida |
 | `tests/scenarios/api-scenarios.ts` | Três workers e três APIs juntos, explicado em [testes](testing.md) |

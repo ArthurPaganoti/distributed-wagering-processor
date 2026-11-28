@@ -99,9 +99,16 @@ na fila sem processar de novo (veja [consumidor da fila](queue-consumer.md#inbox
 | Um evento entra uma vez | Chave primária no `id`, que é o `eventId` |
 | O envelope bate com a linha | `CHECK` de que `eventId`, `eventType` e `aggregateId` do `payload` são iguais às colunas |
 | Tentativas nunca negativas | `CHECK (attempts >= 0)` |
+| O evento gravado não muda | Trigger de `UPDATE` que recusa mudar `id`, `aggregate_id`, `event_type`, `payload` e `occurred_at` |
+| Publicado continua publicado | A mesma trigger recusa tirar ou trocar o `published_at` de um evento já publicado |
+| Tentativas só sobem | A mesma trigger recusa diminuir o `attempts` |
 
 Um índice parcial em `occurred_at`, só para os eventos ainda não publicados, deixa a busca do
 publisher rápida mesmo com a tabela grande.
+
+O publisher só muda `attempts`, `next_attempt_at` e `published_at`. A trigger veio numa migration
+própria, `guard_outbox_message_changes`, porque a migration da tabela já estava commitada (veja
+[publisher da outbox](outbox-publisher.md#o-banco-protege-a-outbox)).
 
 ## Por que verificações adiadas
 

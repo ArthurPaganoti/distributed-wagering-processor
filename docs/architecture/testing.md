@@ -5,7 +5,7 @@ São três grupos:
 | Comando | O que testa | Precisa do Docker? |
 |---|---|---|
 | `bun run test` | Testes de unidade, em `tests/unit/` | Não |
-| `bun run test:integration` | Banco e filas de verdade: migrations, comando de migrations, cada garantia do schema, repositórios, submissão de transações com concorrência real, filas, DLQ e o worker com filas temporárias | Sim |
+| `bun run test:integration` | Banco e filas de verdade: migrations, comando de migrations, cada garantia do schema, repositórios, submissão de transações com concorrência real, filas, DLQ, o worker com filas temporárias e o publisher da outbox com dois publishers juntos | Sim |
 | `bun run test:end-to-end` | A aplicação inteira subindo, inclusive como processo separado e com a autenticação ligada | Sim |
 | `bun run test:scenarios` | A API e o worker de verdade, três instâncias de cada, contra o Postgres e o MiniStack: todos os casos de sucesso e de erro, concorrência, quedas e invariantes | Sim |
 
@@ -52,7 +52,8 @@ ele mostra `ok` ou `FALHOU` em cada cenário e sai com erro se algum falhar.
 | Quedas | As três instâncias reiniciadas, uma instância morta com `kill -9` no meio de 300 apostas, o Postgres parado e de volta, uma instância sem banco |
 | Fila | Cada tipo pela fila, entrega repetida, a mesma aposta em 50 mensagens nos três workers, as duas apostas de `80.00` pela fila, fila e API com a mesma chave nos dois sentidos, fila e API ao mesmo tempo na mesma wallet, cada motivo de DLQ, rejeição e pendente sem DLQ |
 | Quedas do worker | Um worker morto com `kill -9` no meio de 200 mensagens, SIGTERM nos três no meio de 150 mensagens, o Postgres parado enquanto as mensagens chegam |
-| Invariantes no banco | Saldo igual ao ledger em toda wallet, nenhum saldo negativo, versões sem buraco, um lançamento por transação que mexe no saldo, nenhuma reversão dupla, um evento por resultado, colunas de dinheiro em `numeric(20,2)` e ledger que não aceita alteração |
+| Outbox | Os eventos de cada resultado chegam uma vez na fila de eventos com o envelope, o grupo e a deduplicação certos, nada do replay, 100 apostas em três APIs publicadas pelos três workers, a fila de eventos fora do alcance com retry, um worker morto com `kill -9` no meio de 602 eventos, SIGTERM no meio da publicação sem deixar evento reservado sem registro, o Postgres parado, a trigger que impede reescrever um evento |
+| Invariantes no banco | Saldo igual ao ledger em toda wallet, nenhum saldo negativo, versões sem buraco, um lançamento por transação que mexe no saldo, nenhuma reversão dupla, um evento por resultado, nenhum evento publicado antes de acontecer, colunas de dinheiro em `numeric(20,2)` e ledger que não aceita alteração |
 
 Alguns cenários mexem no ambiente local: os de `kill -9` e de SIGTERM matam processos que o próprio
 script subiu, e os do Postgres param o container `wagering-postgres` e ligam de novo, mesmo se o
@@ -66,5 +67,8 @@ primeira aposta, sem provar nada.
 Os testes usam um banco separado, o `wagering_test`, que eles mesmos criam se não existir. Assim, rodar os
 testes nunca mexe nos dados do banco de desenvolvimento.
 
-As filas, por outro lado, são as mesmas do ambiente local. Cada teste usa mensagens com
-identificadores únicos e apaga o que criou.
+As filas são do mesmo MiniStack do ambiente local, mas só os testes de configuração leem as filas
+de verdade, para conferir os atributos que o compose criou. Todo teste que manda e recebe mensagens
+usa filas temporárias, criadas com os mesmos atributos das reais e apagadas no fim, inclusive a fila de eventos dos workers que os testes sobem. Assim, eventos
+que o worker local publicou na `wagering-events.fifo`, e que ninguém consome no ambiente local, não
+atrapalham os testes.

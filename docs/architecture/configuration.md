@@ -34,6 +34,8 @@ e mostra mensagens de erro claras.
 - `SQS_MAXIMUM_RECEIVE_COUNT`, `SQS_RETRY_BASE_DELAY_SECONDS` e `SQS_WAIT_TIME_SECONDS` têm
   padrão (`5`, `1` e `20`), explicados em [consumidor da fila](queue-consumer.md#configuração). O
   `SQS_MAXIMUM_RECEIVE_COUNT` também é usado pelo compose na DLQ, então os dois ficam iguais.
+- `OUTBOX_LEASE_SECONDS` e `OUTBOX_POLL_INTERVAL_MILLISECONDS` têm padrão (`30` e `500`),
+  explicados em [publisher da outbox](outbox-publisher.md#configuração).
 - `AUTH_MODE` por enquanto só aceita `disabled`, já que a autenticação não foi implementada
   (veja [autenticação](authentication.md)).
 - `AWS_REGION` fica como `us-east-1`. No MiniStack a região não muda nada, e essa é a região

@@ -50,8 +50,9 @@ O código de `src/` é organizado por assunto de negócio:
   (transações de aposta) e `health/` (health checks). Cada módulo tem as suas camadas: domínio,
   casos de uso e entrada HTTP.
 - **`core/`** tem o que é compartilhado por todos os módulos: o `Money`, a base dos eventos de
-  integração, a mensagem da outbox, os erros comuns, as portas compartilhadas (autenticação,
-  relógio, gerador de ids e outbox), o guard da autenticação e a configuração do Swagger.
+  integração, a mensagem da outbox e o caso de uso que a publica, os erros comuns, as portas
+  compartilhadas (autenticação, relógio, gerador de ids, outbox e publicação de eventos), o guard
+  da autenticação e a configuração do Swagger.
 
 A regra que vale é a das dependências:
 

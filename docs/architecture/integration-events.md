@@ -2,7 +2,7 @@
 
 Um evento de integração avisa o mundo de fora que algo aconteceu: uma transação foi processada,
 rejeitada ou ficou esperando a referência, ou o saldo de uma wallet mudou. Os eventos são gravados
-na outbox na mesma transação SQL da alteração e vão ser publicados na fila `wagering-events.fifo`
+na outbox na mesma transação SQL da alteração e são publicados na fila `wagering-events.fifo`
 depois do commit.
 
 ## O envelope
@@ -105,12 +105,11 @@ Que eventos cada resultado grava está em
 
 ## Entrega
 
-A publicação vai ser "pelo menos uma vez": se o processo morrer entre publicar e marcar como
-publicado, o evento sai de novo. O consumidor descarta a duplicata pelo `eventId`. O publisher vai
-usar o mesmo `eventId` como `MessageDeduplicationId` da fila de eventos, o que remove duplicatas
-dentro da janela de cinco minutos do SQS FIFO.
+A publicação é "pelo menos uma vez": se o processo morrer entre publicar e marcar como
+publicado, o evento sai de novo. O consumidor descarta a duplicata pelo `eventId`. O publisher usa
+o mesmo `eventId` como `MessageDeduplicationId` da fila de eventos, o que remove duplicatas dentro
+da janela de cinco minutos do SQS FIFO.
 
-## O que vem depois
-
-A tabela `outbox_messages` está em [schema do banco](database-schema.md). O worker que publica os
-eventos, com vários publishers ao mesmo tempo, chega num passo próprio.
+Como os eventos são reservados, enviados e marcados está em
+[publisher da outbox](outbox-publisher.md). A tabela `outbox_messages` está em
+[schema do banco](database-schema.md).

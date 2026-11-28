@@ -233,5 +233,5 @@ Todos terminam conferindo que o saldo da wallet é igual ao saldo reconstruído 
 
 ## O que vem depois
 
-O publisher da outbox e o worker de `PENDING_REFERENCE`, que vai reaproveitar o
-`WagerTransactionProcessor`.
+O worker de `PENDING_REFERENCE`, que vai reaproveitar o `WagerTransactionProcessor`. Os eventos que
+a submissão grava já são publicados pelo [publisher da outbox](outbox-publisher.md).

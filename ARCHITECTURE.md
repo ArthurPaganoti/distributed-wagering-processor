@@ -131,8 +131,8 @@ Os quatro eventos são `WalletBalanceChanged` (no contexto da wallet), `WagerTra
 
 Cada factory confere a origem: só sai evento de processada de uma transação `PROCESSED`, e o
 `WalletBalanceChanged` só sai do lançamento mais recente da wallet. Cada evento vira uma
-`OutboxMessage`, gravada na mesma transação SQL da alteração. A publicação, que chega com o
-publisher, vai ser "pelo menos uma vez", e o consumidor descarta duplicatas pelo `eventId`.
+`OutboxMessage`, gravada na mesma transação SQL da alteração. O publisher da outbox entrega os
+eventos "pelo menos uma vez", e o consumidor descarta duplicatas pelo `eventId`.
 
 Detalhes: [docs/architecture/integration-events.md](docs/architecture/integration-events.md)
 
@@ -169,8 +169,8 @@ São cinco tabelas: `wallets`, `wager_transactions`, `wallet_ledger_entries`, `i
   transação e a versão da wallet;
 - `CHECK` para saldo nunca negativo, a conta de cada lançamento, os tipos, os estados e os códigos;
 - índice único parcial para a reversão única;
-- triggers que deixam o ledger imutável, impedem mudar uma transação terminal e conferem que cada
-  lançamento continua o anterior.
+- triggers que deixam o ledger imutável, impedem mudar uma transação terminal, conferem que cada
+  lançamento continua o anterior e impedem reescrever um evento da outbox.
 
 As regras que envolvem mais de uma tabela, como "o saldo bate com o último lançamento" e "toda
 transação processada que mexe no saldo tem lançamento", são triggers adiadas, que rodam no
@@ -270,6 +270,24 @@ gravada como `FAILED`, quando o banco permite, e a mensagem vai para a DLQ. No S
 termina a mensagem em andamento, devolve as outras para a fila e sai com 0.
 
 Detalhes: [docs/architecture/queue-consumer.md](docs/architecture/queue-consumer.md)
+
+## Publisher da outbox
+
+O publisher roda dentro de cada worker e manda os eventos da outbox para a `wagering-events.fifo`.
+Cada rodada reserva até 10 eventos vencidos com `FOR UPDATE SKIP LOCKED` e um lease de 30 segundos
+no `next_attempt_at`. A reserva termina na hora, e o envio acontece fora de qualquer transação SQL.
+Por isso, vários publishers rodam juntos sem pegar o mesmo evento e sem segurar o banco durante a
+chamada à fila.
+
+O evento aceito pela fila é marcado como publicado. O recusado ganha uma tentativa e a próxima hora
+pelo backoff de 1 segundo a 5 minutos, sem limite, porque um evento não pode ser perdido. Se o
+publisher morrer depois de enviar e antes de marcar, o lease vence e outro envia de novo. O
+`MessageDeduplicationId` é o `eventId`, então a fila FIFO descarta essa cópia, e o
+`MessageGroupId` é o `aggregateId`.
+
+A ordem entre publishers diferentes não é garantida; quem consome ordena pelo `walletVersion`.
+
+Detalhes: [docs/architecture/outbox-publisher.md](docs/architecture/outbox-publisher.md)
 
 ## Health checks e documentação da API
 
