@@ -214,7 +214,7 @@ describe('WagerTransactionProcessor', () => {
 
       expect(bet.status).toBe(WagerTransactionStatus.Rejected);
       expect(bet.failureCode).toBe(RejectionCode.WalletOwnerMismatch);
-      expect(bet.observedBalance?.equals(brl('100.00'))).toBe(true);
+      expect(bet.observedBalance).toBeUndefined();
       expect(store.ledgerEntries).toHaveLength(0);
       expect(eventTypes()).toEqual(['WagerTransactionRejected']);
     });
@@ -226,6 +226,7 @@ describe('WagerTransactionProcessor', () => {
 
       expect(bet.status).toBe(WagerTransactionStatus.Rejected);
       expect(bet.failureCode).toBe(RejectionCode.CurrencyMismatch);
+      expect(bet.observedBalance).toBeUndefined();
       expect(balance()).toBe('100.00 BRL');
       expect(store.ledgerEntries).toHaveLength(0);
     });

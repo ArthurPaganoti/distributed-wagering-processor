@@ -58,11 +58,11 @@ export class WagerTransactionProcessor {
     repositories: WageringRepositories,
   ): Promise<WalletLedgerEntry | undefined> {
     if (!wallet.isOwnedBy(transaction.playerId)) {
-      transaction.reject(RejectionCode.WalletOwnerMismatch, wallet.balance);
+      transaction.reject(RejectionCode.WalletOwnerMismatch);
       return undefined;
     }
     if (transaction.money.currency !== wallet.currency) {
-      transaction.reject(RejectionCode.CurrencyMismatch, wallet.balance);
+      transaction.reject(RejectionCode.CurrencyMismatch);
       return undefined;
     }
     const referenceExternalTransactionId =

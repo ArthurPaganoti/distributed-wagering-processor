@@ -98,6 +98,7 @@ describe('Submitting wager transactions against PostgreSQL', () => {
       );
 
       expect(result.failureCode).toBe(RejectionCode.WalletOwnerMismatch);
+      expect(result.balance).toBeUndefined();
       expect(
         (await application.inspector.ledgerSummary(wallet.id)).balance,
       ).toBe('100.00');
@@ -114,6 +115,7 @@ describe('Submitting wager transactions against PostgreSQL', () => {
 
       expect(result.status).toBe(WagerTransactionStatus.Rejected);
       expect(result.failureCode).toBe(RejectionCode.CurrencyMismatch);
+      expect(result.balance).toBeUndefined();
       expect(
         (await application.inspector.ledgerSummary(wallet.id)).balance,
       ).toBe('100.00');
