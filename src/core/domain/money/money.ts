@@ -1,6 +1,7 @@
 import { CurrencyMismatchError } from './errors/currency-mismatch.error.js';
 import { InvalidCurrencyError } from './errors/invalid-currency.error.js';
 import { InvalidMoneyAmountError } from './errors/invalid-money-amount.error.js';
+import { MoneyAmountOutOfRangeError } from './errors/money-amount-out-of-range.error.js';
 
 export interface MoneyProps {
   readonly amount: string;
@@ -10,12 +11,17 @@ export interface MoneyProps {
 const amountPattern = /^(\d{1,18})(?:\.(\d{1,2}))?$/;
 const currencyPattern = /^[A-Z]{3}$/;
 const minorUnitsPerMajorUnit = 100n;
+const maximumMinorUnits = 99999999999999999999n;
 
 export class Money {
   private constructor(
     private readonly minorUnits: bigint,
     readonly currency: string,
-  ) {}
+  ) {
+    if (minorUnits > maximumMinorUnits || minorUnits < -maximumMinorUnits) {
+      throw new MoneyAmountOutOfRangeError(this.formatAmount());
+    }
+  }
 
   static from(props: MoneyProps): Money {
     return new Money(

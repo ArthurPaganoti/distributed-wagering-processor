@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { CurrencyMismatchError } from '../../../../../src/core/domain/money/errors/currency-mismatch.error.js';
 import { InvalidCurrencyError } from '../../../../../src/core/domain/money/errors/invalid-currency.error.js';
 import { InvalidMoneyAmountError } from '../../../../../src/core/domain/money/errors/invalid-money-amount.error.js';
+import { MoneyAmountOutOfRangeError } from '../../../../../src/core/domain/money/errors/money-amount-out-of-range.error.js';
 import { Money } from '../../../../../src/core/domain/money/money.js';
 
 function brl(amount: string): Money {
@@ -143,8 +144,15 @@ describe('Money', () => {
 
     it('goes beyond the largest safe javascript integer without losing precision', () => {
       expect(
-        brl('999999999999999999.99').add(brl('0.01')).toJSON().amount,
-      ).toBe('1000000000000000000.00');
+        brl('99999999999999999.99').add(brl('900000000000000000.00')).toJSON()
+          .amount,
+      ).toBe('999999999999999999.99');
+    });
+
+    it('rejects a result above the largest amount the database can store', () => {
+      expect(() => brl('999999999999999999.99').add(brl('0.01'))).toThrow(
+        MoneyAmountOutOfRangeError,
+      );
     });
 
     it('rejects amounts in different currencies', () => {
@@ -167,6 +175,21 @@ describe('Money', () => {
 
     it('reaches exactly zero', () => {
       expect(brl('80.00').subtract(brl('80.00')).isZero()).toBe(true);
+    });
+
+    it('reaches the most negative amount the database can store', () => {
+      expect(
+        Money.zero('BRL').subtract(brl('999999999999999999.99')).toJSON()
+          .amount,
+      ).toBe('-999999999999999999.99');
+    });
+
+    it('rejects a result below the most negative amount the database can store', () => {
+      expect(() =>
+        Money.zero('BRL')
+          .subtract(brl('999999999999999999.99'))
+          .subtract(brl('0.01')),
+      ).toThrow(MoneyAmountOutOfRangeError);
     });
 
     it('produces a negative amount when the result goes below zero', () => {

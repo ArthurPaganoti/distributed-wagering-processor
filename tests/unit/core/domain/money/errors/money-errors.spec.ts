@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { CurrencyMismatchError } from '../../../../../../src/core/domain/money/errors/currency-mismatch.error.js';
 import { InvalidCurrencyError } from '../../../../../../src/core/domain/money/errors/invalid-currency.error.js';
 import { InvalidMoneyAmountError } from '../../../../../../src/core/domain/money/errors/invalid-money-amount.error.js';
+import { MoneyAmountOutOfRangeError } from '../../../../../../src/core/domain/money/errors/money-amount-out-of-range.error.js';
 import { DomainError } from '../../../../../../src/core/errors/domain.error.js';
 
 describe('InvalidMoneyAmountError', () => {
@@ -72,5 +73,24 @@ describe('CurrencyMismatchError', () => {
 
     expect(error).toBeInstanceOf(DomainError);
     expect(error.name).toBe('CurrencyMismatchError');
+  });
+});
+
+describe('MoneyAmountOutOfRangeError', () => {
+  it('carries a stable code and the amount that went out of range', () => {
+    const error = new MoneyAmountOutOfRangeError('1000000000000000000.00');
+
+    expect(error.code).toBe('AMOUNT_OUT_OF_RANGE');
+    expect(error.resultingAmount).toBe('1000000000000000000.00');
+    expect(error.message).toBe(
+      'The amount 1000000000000000000.00 is out of range: amounts go up to 999999999999999999.99 in either direction',
+    );
+  });
+
+  it('is a domain error with its own name', () => {
+    const error = new MoneyAmountOutOfRangeError('1000000000000000000.00');
+
+    expect(error).toBeInstanceOf(DomainError);
+    expect(error.name).toBe('MoneyAmountOutOfRangeError');
   });
 });

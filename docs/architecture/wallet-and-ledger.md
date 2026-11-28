@@ -44,6 +44,7 @@ lançamento nem transação `OPENING`.
 | Valor zero ou negativo | `NonPositiveAmountError` | `NON_POSITIVE_AMOUNT` |
 | Saldo inicial negativo | `NegativeInitialBalanceError` | `NEGATIVE_INITIAL_BALANCE` |
 | Saldo inicial positivo sem os dados do lançamento de abertura | `OpeningMovementRequiredError` | `OPENING_MOVEMENT_REQUIRED` |
+| Crédito que levaria o saldo acima de `999999999999999999.99` | `MoneyAmountOutOfRangeError` | `AMOUNT_OUT_OF_RANGE` |
 
 Quando uma operação é recusada, nada muda: saldo, versão e data de alteração ficam como estavam.
 

@@ -53,7 +53,7 @@ recusados, e somar mil vezes `"0.01"` dá exatamente `"10.00"`.
 
 | Operação | O que faz |
 |---|---|
-| `add` e `subtract` | Somam e subtraem. Lançam `CurrencyMismatchError` se as moedas forem diferentes |
+| `add` e `subtract` | Somam e subtraem. Lançam `CurrencyMismatchError` se as moedas forem diferentes e `MoneyAmountOutOfRangeError` se o resultado passar do limite |
 | `negate` | Inverte o sinal, usado para calcular o efeito contrário de uma operação |
 | `isZero`, `isPositive` e `isNegative` | Dizem o sinal do valor |
 | `isLessThan` | Compara dois valores da mesma moeda |
@@ -65,6 +65,11 @@ O `Money` é imutável: toda operação devolve uma instância nova, e a origina
 Resultados negativos são possíveis por dentro, por exemplo saldo menos aposta. Quem garante que o
 saldo nunca fica negativo é a wallet e, quando as tabelas chegarem, também o banco, com uma
 constraint.
+
+O limite de 18 dígitos inteiros vale também para os resultados, e não só para a entrada. Se uma
+soma ou subtração passar de `999999999999999999.99`, para cima ou para baixo, o `Money` lança
+`MoneyAmountOutOfRangeError`. Assim, todo `Money` que existe cabe no banco, e um crédito acima do
+limite é recusado na wallet, em vez de virar um erro do Postgres na hora de gravar.
 
 ## Como vai para o banco
 
@@ -93,6 +98,7 @@ legível por máquina:
 | `InvalidMoneyAmountError` | `INVALID_AMOUNT` |
 | `InvalidCurrencyError` | `INVALID_CURRENCY` |
 | `CurrencyMismatchError` | `CURRENCY_MISMATCH` |
+| `MoneyAmountOutOfRangeError` | `AMOUNT_OUT_OF_RANGE` |
 
 `INVALID_AMOUNT` e `INVALID_CURRENCY` são erros de entrada: o pedido nem chega a virar transação.
 `CURRENCY_MISMATCH` também é um código de rejeição de transação, usado quando a moeda da operação é

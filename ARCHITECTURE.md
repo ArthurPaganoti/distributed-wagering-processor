@@ -59,7 +59,7 @@ biblioteca. Como o sistema só soma e subtrai, não existe arredondamento.
 O valor entra e sai como string com duas casas (`{ "amount": "25.00", "currency": "BRL" }`).
 Entradas inválidas são rejeitadas, e não corrigidas: NaN, Infinity, notação científica, mais de
 duas casas, negativos e moedas fora do padrão ISO-4217. O `Money` é imutável e recusa operações
-entre moedas diferentes.
+entre moedas diferentes e resultados acima de 18 dígitos inteiros, o limite do banco.
 
 No banco, valor e moeda ficam em colunas separadas, como o desafio permite: o valor em
 `NUMERIC(20,2)`, que é decimal exato, e a moeda em `CHAR(3)`. Na leitura, o valor volta como string

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { CurrencyMismatchError } from '../../../../../src/core/domain/money/errors/currency-mismatch.error.js';
+import { MoneyAmountOutOfRangeError } from '../../../../../src/core/domain/money/errors/money-amount-out-of-range.error.js';
 import { Money } from '../../../../../src/core/domain/money/money.js';
 import { InsufficientFundsError } from '../../../../../src/modules/wallet/domain/errors/insufficient-funds.error.js';
 import { NegativeInitialBalanceError } from '../../../../../src/modules/wallet/domain/errors/negative-initial-balance.error.js';
@@ -331,6 +332,17 @@ describe('Wallet', () => {
       wallet.credit(brl('0.01'), movement(1));
 
       expect(wallet.balance.equals(brl('0.01'))).toBe(true);
+    });
+
+    it('rejects a credit that would take the balance above the largest storable amount', () => {
+      const wallet = openWallet(brl('999999999999999999.99'));
+
+      expect(() => wallet.credit(brl('0.01'), movement(1))).toThrow(
+        MoneyAmountOutOfRangeError,
+      );
+      expect(wallet.balance.equals(brl('999999999999999999.99'))).toBe(true);
+      expect(wallet.version).toBe(1);
+      expect(wallet.updatedAt).toEqual(openedAt);
     });
 
     it('rejects a credit in another currency', () => {
