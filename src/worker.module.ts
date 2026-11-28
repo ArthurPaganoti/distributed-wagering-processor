@@ -1,12 +1,14 @@
 import { SQSClient } from '@aws-sdk/client-sqs';
 import { MikroORM } from '@mikro-orm/postgresql';
 import { Logger, Module } from '@nestjs/common';
+import { Registry } from 'prom-client';
 import { AwsConfiguration } from '../infrastructure/configuration/aws/aws-configuration.js';
 import { ConfigurationModule } from '../infrastructure/configuration/configuration.module.js';
 import { WorkerConfiguration } from '../infrastructure/configuration/worker/worker-configuration.js';
 import { DatabaseModule } from '../infrastructure/database/database.module.js';
 import { MikroOrmOutboxStore } from '../infrastructure/database/repositories/mikro-orm-outbox-store.js';
 import { MikroOrmPendingReferenceStore } from '../infrastructure/database/repositories/mikro-orm-pending-reference-store.js';
+import { HealthModule } from '../infrastructure/health/health.module.js';
 import { MessagingModule } from '../infrastructure/messaging/messaging.module.js';
 import { OutboxPublisherLoop } from '../infrastructure/messaging/outbox-publisher-loop.js';
 import {
@@ -14,10 +16,14 @@ import {
   SqsEventPublisher,
 } from '../infrastructure/messaging/sqs-event-publisher.js';
 import { SqsQueuePoller } from '../infrastructure/messaging/sqs-queue-poller.js';
+import { ObservabilityModule } from '../infrastructure/observability/observability.module.js';
+import { registerOutboxBacklogGauges } from '../infrastructure/observability/outbox-backlog-gauge.js';
 import { PendingReferenceRetryLoop } from '../infrastructure/scheduling/pending-reference-retry-loop.js';
 import { SystemModule } from '../infrastructure/system/system.module.js';
 import { ClockPort } from './core/application/ports/clock.port.js';
 import { IdentifierGeneratorPort } from './core/application/ports/identifier-generator.port.js';
+import { LogContextPort } from './core/application/ports/log-context.port.js';
+import { TelemetryPort } from './core/application/ports/telemetry.port.js';
 import { PublishOutboxMessagesUseCase } from './core/application/use-cases/publish-outbox-messages.use-case.js';
 import { WageringUnitOfWorkPort } from './modules/wagering/application/ports/wagering-unit-of-work.port.js';
 import { WagerTransactionProcessor } from './modules/wagering/application/services/wager-transaction-processor.js';
@@ -25,34 +31,63 @@ import { RecordWagerTransactionFailureUseCase } from './modules/wagering/applica
 import { RetryPendingReferencesUseCase } from './modules/wagering/application/use-cases/retry-pending-references.use-case.js';
 import { SubmitWagerTransactionUseCase } from './modules/wagering/application/use-cases/submit-wager-transaction.use-case.js';
 import { WagerTransactionConsumer } from './modules/wagering/presentation/queue/wager-transaction-consumer.js';
+import {
+  operationsControllers,
+  operationsProviders,
+} from './operations.providers.js';
 import { wagerSubmissionProviders } from './wager-submission.providers.js';
 
 const queueBatchSize = 10;
 const pendingReferenceBatchSize = 10;
 const pauseAfterFailureMilliseconds = 1_000;
 const millisecondsPerSecond = 1_000;
+const outboxBacklogGaugesToken = Symbol('OutboxBacklogGauges');
 
 @Module({
-  imports: [ConfigurationModule, DatabaseModule, SystemModule, MessagingModule],
+  imports: [
+    ConfigurationModule,
+    DatabaseModule,
+    SystemModule,
+    MessagingModule,
+    HealthModule,
+    ObservabilityModule,
+  ],
+  controllers: operationsControllers,
   providers: [
     ...wagerSubmissionProviders,
+    ...operationsProviders,
+    {
+      provide: outboxBacklogGaugesToken,
+      inject: [Registry, MikroORM],
+      useFactory: (registry: Registry, objectRelationalMapper: MikroORM) => {
+        registerOutboxBacklogGauges(registry, objectRelationalMapper);
+
+        return outboxBacklogGaugesToken;
+      },
+    },
     {
       provide: WagerTransactionConsumer,
       inject: [
         SubmitWagerTransactionUseCase,
         RecordWagerTransactionFailureUseCase,
         AwsConfiguration,
+        TelemetryPort,
+        LogContextPort,
       ],
       useFactory: (
         submitWagerTransaction: SubmitWagerTransactionUseCase,
         recordFailure: RecordWagerTransactionFailureUseCase,
         awsConfiguration: AwsConfiguration,
+        telemetry: TelemetryPort,
+        logContext: LogContextPort,
       ) =>
         new WagerTransactionConsumer(
           submitWagerTransaction,
           recordFailure,
           awsConfiguration.consumer,
           new Logger(WagerTransactionConsumer.name),
+          telemetry,
+          logContext,
         ),
     },
     {
@@ -63,6 +98,7 @@ const millisecondsPerSecond = 1_000;
         ClockPort,
         AwsConfiguration,
         WorkerConfiguration,
+        TelemetryPort,
       ],
       useFactory: (
         objectRelationalMapper: MikroORM,
@@ -70,6 +106,7 @@ const millisecondsPerSecond = 1_000;
         clock: ClockPort,
         awsConfiguration: AwsConfiguration,
         workerConfiguration: WorkerConfiguration,
+        telemetry: TelemetryPort,
       ) =>
         new PublishOutboxMessagesUseCase(
           new MikroOrmOutboxStore(objectRelationalMapper),
@@ -84,6 +121,7 @@ const millisecondsPerSecond = 1_000;
               workerConfiguration.publisher.leaseSeconds *
               millisecondsPerSecond,
           },
+          telemetry,
         ),
     },
     {
@@ -112,6 +150,7 @@ const millisecondsPerSecond = 1_000;
         ClockPort,
         IdentifierGeneratorPort,
         WorkerConfiguration,
+        TelemetryPort,
       ],
       useFactory: (
         objectRelationalMapper: MikroORM,
@@ -120,6 +159,7 @@ const millisecondsPerSecond = 1_000;
         clock: ClockPort,
         identifiers: IdentifierGeneratorPort,
         workerConfiguration: WorkerConfiguration,
+        telemetry: TelemetryPort,
       ) => {
         const schedule = workerConfiguration.pendingReferences;
 
@@ -140,6 +180,7 @@ const millisecondsPerSecond = 1_000;
               },
             },
           },
+          telemetry,
         );
       },
     },

@@ -1,6 +1,7 @@
 import { Injectable, type NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { IdentifierGeneratorPort } from '../../../application/ports/identifier-generator.port.js';
+import { LogContextPort } from '../../../application/ports/log-context.port.js';
 import { isBoundedNonBlankText } from '../validation/bounded-text.js';
 
 export const correlationIdHeader = 'x-correlation-id';
@@ -20,7 +21,10 @@ export function correlationIdOf(request: CorrelatedRequest): string {
 
 @Injectable()
 export class CorrelationIdMiddleware implements NestMiddleware {
-  constructor(private readonly identifiers: IdentifierGeneratorPort) {}
+  constructor(
+    private readonly identifiers: IdentifierGeneratorPort,
+    private readonly logContext: LogContextPort,
+  ) {}
 
   use(
     request: Request & CorrelatedRequest,
@@ -38,6 +42,6 @@ export class CorrelationIdMiddleware implements NestMiddleware {
     request.correlationId = correlationId;
     response.setHeader(correlationIdHeader, correlationId);
 
-    next();
+    this.logContext.run({ correlationId }, next);
   }
 }

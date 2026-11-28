@@ -4,6 +4,10 @@ import {
 } from '../../../../core/application/event-context-factory.js';
 import type { ClockPort } from '../../../../core/application/ports/clock.port.js';
 import type { IdentifierGeneratorPort } from '../../../../core/application/ports/identifier-generator.port.js';
+import {
+  RetrySource,
+  type TelemetryPort,
+} from '../../../../core/application/ports/telemetry.port.js';
 import { MoneyAmountOutOfRangeError } from '../../../../core/domain/money/errors/money-amount-out-of-range.error.js';
 import { OutboxMessage } from '../../../../core/domain/outbox/outbox-message.js';
 import type { Wallet } from '../../../wallet/domain/wallet.js';
@@ -101,6 +105,7 @@ export class RetryPendingReferencesUseCase {
     private readonly clock: ClockPort,
     private readonly identifiers: IdentifierGeneratorPort,
     private readonly settings: PendingReferenceRetrySettings,
+    private readonly telemetry: TelemetryPort,
   ) {}
 
   async execute(): Promise<PendingReferenceRetryResult> {
@@ -130,14 +135,20 @@ export class RetryPendingReferencesUseCase {
       }
     }
 
+    const stillWaiting = countOf(
+      outcomes,
+      PendingReferenceRetryOutcome.StillWaiting,
+    );
+
+    if (stillWaiting > 0) {
+      this.telemetry.retryScheduled(RetrySource.PendingReference, stillWaiting);
+    }
+
     return {
       claimed: claims.length,
       processed: countOf(outcomes, PendingReferenceRetryOutcome.Processed),
       rejected: countOf(outcomes, PendingReferenceRetryOutcome.Rejected),
-      stillWaiting: countOf(
-        outcomes,
-        PendingReferenceRetryOutcome.StillWaiting,
-      ),
+      stillWaiting,
       alreadyFinished: countOf(
         outcomes,
         PendingReferenceRetryOutcome.AlreadyFinished,

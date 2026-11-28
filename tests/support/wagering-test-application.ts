@@ -13,6 +13,7 @@ import {
 import { WagerTransactionKind } from '../../src/modules/wagering/domain/wager-transaction-kind.js';
 import type { Wallet } from '../../src/modules/wallet/domain/wallet.js';
 import { migrateTestDatabase } from './migrated-test-database.js';
+import { RecordingTelemetry } from './recording-telemetry.js';
 import { createTestObjectRelationalMapper } from './test-database.js';
 import { testEnvironment } from './test-environment.js';
 
@@ -143,6 +144,7 @@ export class WageringTestApplication {
         new WagerTransactionProcessor(clock, identifiers),
         clock,
         identifiers,
+        new RecordingTelemetry(),
       ),
       new OpenWalletUseCase(unitOfWork, clock, identifiers),
       new WagerDatabaseInspector(client),

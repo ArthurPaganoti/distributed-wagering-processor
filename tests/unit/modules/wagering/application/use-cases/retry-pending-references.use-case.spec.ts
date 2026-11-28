@@ -29,6 +29,7 @@ import {
   InMemoryWageringUnitOfWork,
   SequentialIdentifierGenerator,
 } from '../../../../../support/in-memory-wagering.js';
+import { RecordingTelemetry } from '../../../../../support/recording-telemetry.js';
 
 function brl(amount: string): Money {
   return Money.from({ amount, currency: 'BRL' });
@@ -107,6 +108,7 @@ let clock: FixedClock;
 let processor: WagerTransactionProcessor;
 let pendingReferences: StoredPendingReferences;
 let transactionCounter: number;
+let telemetry: RecordingTelemetry;
 
 function seedWallet(balance: string): void {
   store.saveWallet(
@@ -192,6 +194,7 @@ function useCase(
     clock,
     new SequentialIdentifierGenerator('retry'),
     settings,
+    telemetry,
   );
 }
 
@@ -213,6 +216,7 @@ beforeEach(() => {
   );
   pendingReferences = new StoredPendingReferences(store);
   transactionCounter = 0;
+  telemetry = new RecordingTelemetry();
   seedWallet('100.00');
 });
 
@@ -382,6 +386,7 @@ describe('RetryPendingReferencesUseCase', () => {
       clock,
       new SequentialIdentifierGenerator('retry'),
       settings,
+      telemetry,
     );
 
     clock.set(retriedAt);
@@ -503,6 +508,7 @@ describe('RetryPendingReferencesUseCase', () => {
       clock,
       new SequentialIdentifierGenerator('retry'),
       settings,
+      telemetry,
     ).execute();
 
     expect(result).toMatchObject({
@@ -560,5 +566,33 @@ describe('RetryPendingReferencesUseCase', () => {
     expect(stored(failing.id).referenceAttempts).toBe(0);
     expect(stored(succeeding.id).status).toBe(WagerTransactionStatus.Processed);
     expect(balance()).toBe('75.00');
+  });
+
+  it('counts the attempts still waiting for their reference as pending reference retries', async () => {
+    await submit(WagerTransactionKind.Refund, {
+      referenceExternalTransactionId: 'missing-bet',
+    });
+    await submit(WagerTransactionKind.Refund, {
+      referenceExternalTransactionId: 'other-missing-bet',
+    });
+
+    await useCase().execute();
+
+    expect(telemetry.retries).toEqual([
+      { source: 'pending_reference', count: 2 },
+    ]);
+  });
+
+  it('counts no retry when every pending reference finished', async () => {
+    await submit(WagerTransactionKind.Refund, {
+      referenceExternalTransactionId: 'late-bet',
+    });
+    await submit(WagerTransactionKind.Bet, {
+      externalTransactionId: 'late-bet',
+    });
+
+    await useCase().execute();
+
+    expect(telemetry.retries).toEqual([]);
   });
 });

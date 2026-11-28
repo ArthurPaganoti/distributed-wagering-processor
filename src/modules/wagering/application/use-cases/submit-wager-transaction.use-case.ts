@@ -1,8 +1,15 @@
 import { assertActsForOwnProvider } from '../../../../core/application/assert-acts-for-own-provider.js';
 import { InboxMessageConflictError } from '../../../../core/application/errors/inbox-message-conflict.error.js';
+import { TemporarilyUnavailableError } from '../../../../core/application/errors/temporarily-unavailable.error.js';
 import type { EventOrigin } from '../../../../core/application/event-context-factory.js';
 import type { ClockPort } from '../../../../core/application/ports/clock.port.js';
 import type { IdentifierGeneratorPort } from '../../../../core/application/ports/identifier-generator.port.js';
+import {
+  DuplicateKind,
+  LockConflictCode,
+  SubmissionChannel,
+  type TelemetryPort,
+} from '../../../../core/application/ports/telemetry.port.js';
 import {
   completeDelivery,
   type QueueDelivery,
@@ -10,6 +17,7 @@ import {
 } from '../../../../core/application/queue-delivery.js';
 import type { InboxMessage } from '../../../../core/domain/inbox/inbox-message.js';
 import type { Money } from '../../../../core/domain/money/money.js';
+import { ConcurrentWalletUpdateError } from '../../../wallet/application/errors/concurrent-wallet-update.error.js';
 import { WalletNotFoundError } from '../../../wallet/application/errors/wallet-not-found.error.js';
 import type { FailureCode } from '../../domain/failure-code.js';
 import type { WagerTransactionKind } from '../../domain/wager-transaction-kind.js';
@@ -46,6 +54,22 @@ export interface SubmitWagerTransactionResult {
   readonly idempotentReplay: boolean;
 }
 
+interface SubmissionOutcome {
+  readonly result: SubmitWagerTransactionResult;
+  readonly duplicate: DuplicateKind | undefined;
+}
+
+function lockConflictCodeOf(error: unknown): LockConflictCode | undefined {
+  if (error instanceof ConcurrentWalletUpdateError) {
+    return LockConflictCode.ConcurrentWalletUpdate;
+  }
+
+  const isDatabaseLockConflict =
+    error instanceof TemporarilyUnavailableError && error.isLockConflict();
+
+  return isDatabaseLockConflict ? LockConflictCode.DatabaseLock : undefined;
+}
+
 function resultOf(
   transaction: WagerTransaction,
   idempotentReplay: boolean,
@@ -77,6 +101,7 @@ export class SubmitWagerTransactionUseCase {
     private readonly processor: WagerTransactionProcessor,
     private readonly clock: ClockPort,
     private readonly identifiers: IdentifierGeneratorPort,
+    private readonly telemetry: TelemetryPort,
   ) {}
 
   async execute(
@@ -94,34 +119,82 @@ export class SubmitWagerTransactionUseCase {
       submittedAt,
     );
 
-    return this.unitOfWork.run(async (repositories) => {
-      const reception = await receiveDelivery(
-        command.delivery,
-        submittedAt,
-        repositories.inbox,
-      );
+    try {
+      const outcome = await this.unitOfWork.run(async (repositories) => {
+        const reception = await receiveDelivery(
+          command.delivery,
+          submittedAt,
+          repositories.inbox,
+        );
 
-      if (reception.isRedelivery) {
-        return this.redelivery(candidate, reception.inboxMessage, repositories);
-      }
+        if (reception.isRedelivery) {
+          return this.redelivery(
+            candidate,
+            reception.inboxMessage,
+            repositories,
+          );
+        }
 
-      const result = await this.submit(candidate, command, repositories);
+        const submission = await this.submit(candidate, command, repositories);
 
-      await completeDelivery(
-        reception.inboxMessage,
-        this.clock.now(),
-        repositories.inbox,
-      );
+        await completeDelivery(
+          reception.inboxMessage,
+          this.clock.now(),
+          repositories.inbox,
+        );
 
-      return result;
+        return submission;
+      });
+
+      this.recordSubmission(candidate, command, outcome, submittedAt);
+
+      return outcome.result;
+    } catch (error) {
+      this.recordLockConflict(error);
+
+      throw error;
+    }
+  }
+
+  private recordSubmission(
+    candidate: WagerTransaction,
+    command: SubmitWagerTransactionCommand,
+    outcome: SubmissionOutcome,
+    submittedAt: Date,
+  ): void {
+    const channel =
+      command.delivery === undefined
+        ? SubmissionChannel.Http
+        : SubmissionChannel.Queue;
+    const durationMilliseconds =
+      this.clock.now().getTime() - submittedAt.getTime();
+
+    this.telemetry.transactionSubmitted({
+      transactionId: outcome.result.transactionId,
+      walletId: candidate.walletId,
+      providerId: candidate.providerId,
+      kind: candidate.kind,
+      status: outcome.result.status,
+      failureCode: outcome.result.failureCode,
+      channel,
+      duplicate: outcome.duplicate,
+      durationMilliseconds,
     });
+  }
+
+  private recordLockConflict(error: unknown): void {
+    const lockConflictCode = lockConflictCodeOf(error);
+
+    if (lockConflictCode !== undefined) {
+      this.telemetry.lockConflict(lockConflictCode);
+    }
   }
 
   private async submit(
     candidate: WagerTransaction,
     origin: EventOrigin,
     repositories: WageringRepositories,
-  ): Promise<SubmitWagerTransactionResult> {
+  ): Promise<SubmissionOutcome> {
     const wallet = await repositories.wallets.findForUpdate(candidate.walletId);
 
     if (wallet === undefined) {
@@ -133,7 +206,10 @@ export class SubmitWagerTransactionUseCase {
     const wasClaimed = await repositories.wagerTransactions.claim(candidate);
 
     if (!wasClaimed) {
-      return this.replay(candidate, repositories);
+      return {
+        result: await this.replay(candidate, repositories),
+        duplicate: DuplicateKind.IdempotentReplay,
+      };
     }
 
     await this.processor.process(candidate, wallet, repositories, {
@@ -141,14 +217,14 @@ export class SubmitWagerTransactionUseCase {
       causationId: origin.causationId,
     });
 
-    return firstResultOf(candidate);
+    return { result: firstResultOf(candidate), duplicate: undefined };
   }
 
   private async redelivery(
     candidate: WagerTransaction,
     inboxMessage: InboxMessage,
     repositories: WageringRepositories,
-  ): Promise<SubmitWagerTransactionResult> {
+  ): Promise<SubmissionOutcome> {
     const storedInboxMessage = await repositories.inbox.find(
       inboxMessage.consumerName,
       inboxMessage.messageId,
@@ -164,7 +240,10 @@ export class SubmitWagerTransactionUseCase {
       );
     }
 
-    return this.replay(candidate, repositories);
+    return {
+      result: await this.replay(candidate, repositories),
+      duplicate: DuplicateKind.InboxRedelivery,
+    };
   }
 
   private async assertIdempotencyKeyIsFree(

@@ -5,6 +5,7 @@ import type {
   PublicationReport,
 } from '../ports/event-publisher.port.js';
 import type { OutboxStorePort } from '../ports/outbox-store.port.js';
+import { RetrySource, type TelemetryPort } from '../ports/telemetry.port.js';
 
 export interface OutboxPublicationSettings {
   readonly batchSize: number;
@@ -31,6 +32,7 @@ export class PublishOutboxMessagesUseCase {
     private readonly publisher: EventPublisherPort,
     private readonly clock: ClockPort,
     private readonly settings: OutboxPublicationSettings,
+    private readonly telemetry: TelemetryPort,
   ) {}
 
   async execute(): Promise<OutboxPublicationResult> {
@@ -69,12 +71,32 @@ export class PublishOutboxMessagesUseCase {
 
     await this.store.save(messages);
 
+    this.recordPublication(published, failed, finishedAt);
+
     return {
       claimed: messages.length,
       published: published.length,
       failed: failed.length,
       failureReasons: report.failureReasons,
     };
+  }
+
+  private recordPublication(
+    published: readonly OutboxMessage[],
+    failed: readonly OutboxMessage[],
+    finishedAt: Date,
+  ): void {
+    if (published.length > 0) {
+      this.telemetry.eventsPublished(
+        published.map(
+          (message) => finishedAt.getTime() - message.occurredAt.getTime(),
+        ),
+      );
+    }
+
+    if (failed.length > 0) {
+      this.telemetry.retryScheduled(RetrySource.Outbox, failed.length);
+    }
   }
 
   private async publishSafely(

@@ -1,12 +1,16 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { ApplicationConfiguration } from '../infrastructure/configuration/application/application-configuration.js';
+import { JsonLogger } from '../infrastructure/observability/json-logger.js';
 import { serveOpenApiDocument } from './core/presentation/http/openapi/openapi-document.js';
 import { RootModule } from './root.module.js';
 
 async function bootstrap() {
-  const application = await NestFactory.create(RootModule);
+  const application = await NestFactory.create(RootModule, {
+    bufferLogs: true,
+  });
 
+  application.useLogger(application.get(JsonLogger));
   application.enableShutdownHooks();
   serveOpenApiDocument(application);
 

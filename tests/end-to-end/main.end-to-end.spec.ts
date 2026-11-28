@@ -45,6 +45,86 @@ describe('main', () => {
     expect(await isListening(applicationPort)).toBe(false);
   }, 30000);
 
+  it('writes every log line as json, with the correlation id of the request and no amount', async () => {
+    const applicationProcess = Bun.spawn(['bun', 'src/main.ts'], {
+      env: {
+        ...process.env,
+        ...testEnvironment,
+        PORT: applicationPort,
+        LOG_LEVEL: 'info',
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+
+    await waitUntilListening(applicationPort);
+
+    const base = `http://localhost:${applicationPort}`;
+    const playerId = `player-${crypto.randomUUID()}`;
+    const opened = (await (
+      await fetch(`${base}/wallets`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          playerId,
+          initialBalance: { amount: '100.00', currency: 'BRL' },
+        }),
+      })
+    ).json()) as { id: string };
+    const externalTransactionId = `transaction-${crypto.randomUUID()}`;
+    const submitted = (await (
+      await fetch(`${base}/wagering/transactions`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': `provider-a:${externalTransactionId}`,
+          'x-correlation-id': 'log-correlation-1',
+        },
+        body: JSON.stringify({
+          providerId: 'provider-a',
+          externalTransactionId,
+          playerId,
+          walletId: opened.id,
+          roundId: 'round-1',
+          gameId: 'fortune-chimp',
+          kind: 'BET',
+          money: { amount: '37.00', currency: 'BRL' },
+        }),
+      })
+    ).json()) as { transactionId: string };
+
+    applicationProcess.kill('SIGTERM');
+    await applicationProcess.exited;
+
+    const output = await new Response(applicationProcess.stdout).text();
+    const lines = output
+      .split('\n')
+      .filter((line) => line.trim().length > 0)
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    const correlated = lines.filter(
+      (line) => line['correlationId'] === 'log-correlation-1',
+    );
+
+    expect(lines.length).toBeGreaterThan(0);
+    expect(correlated.map((line) => line['message'])).toEqual([
+      'Wager transaction submitted',
+      'HTTP request finished',
+    ]);
+    expect(correlated[0]).toMatchObject({
+      transactionId: submitted.transactionId,
+      walletId: opened.id,
+      providerId: 'provider-a',
+      status: 'PROCESSED',
+      channel: 'http',
+    });
+    expect(correlated[1]).toMatchObject({
+      method: 'POST',
+      path: '/wagering/transactions',
+      statusCode: 200,
+    });
+    expect(output).not.toContain('37.00');
+  }, 30000);
+
   it('refuses to start and explains the problem when the configuration is invalid', async () => {
     const applicationProcess = Bun.spawn(['bun', 'src/main.ts'], {
       env: {

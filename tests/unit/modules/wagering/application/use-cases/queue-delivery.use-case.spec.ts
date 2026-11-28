@@ -23,6 +23,7 @@ import {
   InMemoryWageringUnitOfWork,
   SequentialIdentifierGenerator,
 } from '../../../../../support/in-memory-wagering.js';
+import { RecordingTelemetry } from '../../../../../support/recording-telemetry.js';
 import { rejectionOf } from '../../../../../support/rejection.js';
 
 function brl(amount: string): Money {
@@ -73,6 +74,7 @@ beforeEach(() => {
     new WagerTransactionProcessor(clock, identifiers),
     clock,
     identifiers,
+    new RecordingTelemetry(),
   );
   recordFailure = new RecordWagerTransactionFailureUseCase(
     unitOfWork,

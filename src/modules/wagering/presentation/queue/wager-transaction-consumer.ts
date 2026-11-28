@@ -1,5 +1,10 @@
 import type { LoggerService } from '@nestjs/common';
 import { sha256Of } from '../../../../core/application/hashing/sha256-of.js';
+import type { LogContextPort } from '../../../../core/application/ports/log-context.port.js';
+import {
+  RetrySource,
+  type TelemetryPort,
+} from '../../../../core/application/ports/telemetry.port.js';
 import { exponentialBackoffDelay } from '../../../../core/domain/retry/exponential-backoff.js';
 import { canonicalJsonOf } from '../../../../core/domain/serialization/canonical-json.js';
 import { errorCodeOf } from '../../../../core/errors/error-code-of.js';
@@ -25,6 +30,11 @@ export const wagerTransactionsConsumerName = 'wager-transactions-consumer';
 export const maximumRetryDelaySeconds = 300;
 
 const unexpectedErrorReason = 'UNEXPECTED_ERROR';
+const singleRetry = 1;
+const retryLogMessage = 'Queue message failed and will be retried';
+const deadLetterLogMessage = 'Queue message moved to the dead letter queue';
+const failureNotRecordedLogMessage =
+  'Could not record the failure of the queue message';
 
 export const permanentFailureCodes: ReadonlySet<string> = new Set([
   invalidMessageCode,
@@ -54,6 +64,8 @@ export class WagerTransactionConsumer extends QueueMessageHandler {
     private readonly recordFailure: RecordWagerTransactionFailureUseCase,
     private readonly settings: WagerTransactionConsumerSettings,
     private readonly logger: LoggerService,
+    private readonly telemetry: TelemetryPort,
+    private readonly logContext: LogContextPort,
   ) {
     super();
   }
@@ -67,6 +79,22 @@ export class WagerTransactionConsumer extends QueueMessageHandler {
       return this.deadLetter(message, errorCodeOf(error) ?? invalidMessageCode);
     }
 
+    const contextFields = {
+      messageId: command.delivery?.messageId,
+      correlationId: command.correlationId,
+      providerId: command.providerId,
+      walletId: command.walletId,
+    };
+
+    return this.logContext.run(contextFields, () =>
+      this.submit(message, command),
+    );
+  }
+
+  private async submit(
+    message: ReceivedQueueMessage,
+    command: SubmitWagerTransactionCommand,
+  ): Promise<QueueDecision> {
     try {
       await this.submitWagerTransaction.execute(command);
 
@@ -92,8 +120,14 @@ export class WagerTransactionConsumer extends QueueMessageHandler {
 
       const reason = code ?? unexpectedErrorReason;
 
+      this.telemetry.retryScheduled(RetrySource.Queue, singleRetry);
       this.logger.warn(
-        `Message ${message.queueMessageId} failed with ${reason} and will be retried`,
+        {
+          message: retryLogMessage,
+          queueMessageId: message.queueMessageId,
+          reason,
+          count: message.receiveCount,
+        },
         WagerTransactionConsumer.name,
       );
 
@@ -119,8 +153,13 @@ export class WagerTransactionConsumer extends QueueMessageHandler {
     message: ReceivedQueueMessage,
     reason: string,
   ): QueueDecision {
+    this.telemetry.deadLettered(reason);
     this.logger.warn(
-      `Message ${message.queueMessageId} goes to the dead letter queue: ${reason}`,
+      {
+        message: deadLetterLogMessage,
+        queueMessageId: message.queueMessageId,
+        reason,
+      },
       WagerTransactionConsumer.name,
     );
 
@@ -134,7 +173,10 @@ export class WagerTransactionConsumer extends QueueMessageHandler {
       await this.recordFailure.execute(command);
     } catch (error) {
       this.logger.error(
-        `Could not record the failure of ${command.externalTransactionId}: ${errorCodeOf(error) ?? unexpectedErrorReason}`,
+        {
+          message: failureNotRecordedLogMessage,
+          reason: errorCodeOf(error) ?? unexpectedErrorReason,
+        },
         WagerTransactionConsumer.name,
       );
     }

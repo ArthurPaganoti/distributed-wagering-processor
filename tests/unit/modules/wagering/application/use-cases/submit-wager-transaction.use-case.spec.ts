@@ -1,5 +1,14 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
 import { ProviderMismatchError } from '../../../../../../src/core/application/errors/provider-mismatch.error.js';
+import {
+  TemporarilyUnavailableError,
+  TemporaryFailureReason,
+} from '../../../../../../src/core/application/errors/temporarily-unavailable.error.js';
+import {
+  DuplicateKind,
+  LockConflictCode,
+  SubmissionChannel,
+} from '../../../../../../src/core/application/ports/telemetry.port.js';
 import { MoneyAmountOutOfRangeError } from '../../../../../../src/core/domain/money/errors/money-amount-out-of-range.error.js';
 import { Money } from '../../../../../../src/core/domain/money/money.js';
 import { ExternalTransactionConflictError } from '../../../../../../src/modules/wagering/application/errors/external-transaction-conflict.error.js';
@@ -16,6 +25,7 @@ import { ReferenceRequiredError } from '../../../../../../src/modules/wagering/d
 import { RejectionCode } from '../../../../../../src/modules/wagering/domain/failure-code.js';
 import { WagerTransactionKind } from '../../../../../../src/modules/wagering/domain/wager-transaction-kind.js';
 import { WagerTransactionStatus } from '../../../../../../src/modules/wagering/domain/wager-transaction-status.js';
+import { ConcurrentWalletUpdateError } from '../../../../../../src/modules/wallet/application/errors/concurrent-wallet-update.error.js';
 import { WalletNotFoundError } from '../../../../../../src/modules/wallet/application/errors/wallet-not-found.error.js';
 import { Wallet } from '../../../../../../src/modules/wallet/domain/wallet.js';
 import {
@@ -24,6 +34,7 @@ import {
   InMemoryWageringUnitOfWork,
   SequentialIdentifierGenerator,
 } from '../../../../../support/in-memory-wagering.js';
+import { RecordingTelemetry } from '../../../../../support/recording-telemetry.js';
 import { rejectionOf } from '../../../../../support/rejection.js';
 
 function brl(amount: string): Money {
@@ -32,6 +43,7 @@ function brl(amount: string): Money {
 
 const submittedAt = new Date('2026-11-28T10:00:00.000Z');
 
+let telemetry: RecordingTelemetry;
 let store: InMemoryWageringStore;
 let unitOfWork: InMemoryWageringUnitOfWork;
 let useCase: SubmitWagerTransactionUseCase;
@@ -66,6 +78,7 @@ function nothingStored(): void {
 beforeEach(() => {
   store = new InMemoryWageringStore();
   unitOfWork = new InMemoryWageringUnitOfWork(store);
+  telemetry = new RecordingTelemetry();
 
   const clock = new FixedClock(submittedAt);
   const identifiers = new SequentialIdentifierGenerator('generated');
@@ -75,6 +88,7 @@ beforeEach(() => {
     new WagerTransactionProcessor(clock, identifiers),
     clock,
     identifiers,
+    telemetry,
   );
   store.saveWallet(
     Wallet.rehydrate({
@@ -311,5 +325,149 @@ describe('SubmitWagerTransactionUseCase', () => {
       expect(error).toBeInstanceOf(MoneyAmountOutOfRangeError);
       nothingStored();
     });
+  });
+
+  describe('telemetry', () => {
+    class FailingUnitOfWork extends InMemoryWageringUnitOfWork {
+      constructor(private readonly failure: Error) {
+        super(new InMemoryWageringStore());
+      }
+
+      override run<Result>(): Promise<Result> {
+        return Promise.reject(this.failure);
+      }
+    }
+
+    function useCaseFailingWith(failure: Error): SubmitWagerTransactionUseCase {
+      const clock = new FixedClock(submittedAt);
+      const identifiers = new SequentialIdentifierGenerator('generated');
+
+      return new SubmitWagerTransactionUseCase(
+        new FailingUnitOfWork(failure),
+        new WagerTransactionProcessor(clock, identifiers),
+        clock,
+        identifiers,
+        telemetry,
+      );
+    }
+
+    it('records a first submission over http with its ids, outcome and duration', async () => {
+      const result = await useCase.execute(command());
+
+      expect(telemetry.submissions).toEqual([
+        {
+          transactionId: result.transactionId,
+          walletId: 'wallet-1',
+          providerId: 'provider-a',
+          kind: 'BET',
+          status: 'PROCESSED',
+          failureCode: undefined,
+          channel: SubmissionChannel.Http,
+          duplicate: undefined,
+          durationMilliseconds: 0,
+        },
+      ]);
+    });
+
+    it('records a business rejection with its failure code', async () => {
+      await useCase.execute(command({ money: brl('500.00') }));
+
+      expect(telemetry.submissions[0]).toMatchObject({
+        status: 'REJECTED',
+        failureCode: 'INSUFFICIENT_FUNDS',
+      });
+    });
+
+    it('records the same request again as an idempotent replay', async () => {
+      await useCase.execute(command());
+      await useCase.execute(command());
+
+      expect(telemetry.submissions.map((entry) => entry.duplicate)).toEqual([
+        undefined,
+        DuplicateKind.IdempotentReplay,
+      ]);
+    });
+
+    it('records a queue delivery and its redelivery as an inbox redelivery', async () => {
+      const delivered = command({
+        delivery: {
+          consumerName: 'consumer-1',
+          messageId: 'message-1',
+          payloadHash: 'hash-1',
+        },
+      });
+
+      await useCase.execute(delivered);
+      await useCase.execute(delivered);
+
+      expect(
+        telemetry.submissions.map((entry) => [entry.channel, entry.duplicate]),
+      ).toEqual([
+        [SubmissionChannel.Queue, undefined],
+        [SubmissionChannel.Queue, DuplicateKind.InboxRedelivery],
+      ]);
+    });
+
+    it('measures the time from the submission to the end of its sql transaction', async () => {
+      const clock = new FixedClock(submittedAt);
+      const identifiers = new SequentialIdentifierGenerator('generated');
+      const slowUnitOfWork = new (class extends InMemoryWageringUnitOfWork {
+        override async run<Result>(
+          work: Parameters<InMemoryWageringUnitOfWork['run']>[0],
+        ): Promise<Result> {
+          const result = (await super.run(work)) as Result;
+
+          clock.set(new Date(submittedAt.getTime() + 35));
+
+          return result;
+        }
+      })(store);
+
+      await new SubmitWagerTransactionUseCase(
+        slowUnitOfWork,
+        new WagerTransactionProcessor(clock, identifiers),
+        clock,
+        identifiers,
+        telemetry,
+      ).execute(command());
+
+      expect(telemetry.submissions[0]?.durationMilliseconds).toBe(35);
+    });
+
+    const noLockConflict: LockConflictCode[] = [];
+
+    it.each([
+      [
+        'a concurrent update of the wallet',
+        new ConcurrentWalletUpdateError('wallet-1', 1),
+        [LockConflictCode.ConcurrentWalletUpdate],
+      ],
+      [
+        'a database lock conflict',
+        new TemporarilyUnavailableError(
+          'database',
+          new Error('deadlock'),
+          TemporaryFailureReason.LockConflict,
+        ),
+        [LockConflictCode.DatabaseLock],
+      ],
+      [
+        'a lost connection',
+        new TemporarilyUnavailableError('database', new Error('refused')),
+        noLockConflict,
+      ],
+      ['an unexpected error', new Error('bug'), noLockConflict],
+    ])(
+      'records %s as a lock conflict only when it is one, and still fails',
+      async (_description, failure, lockConflicts) => {
+        const error = await rejectionOf(
+          useCaseFailingWith(failure).execute(command()),
+        );
+
+        expect(error).toBe(failure);
+        expect(telemetry.lockConflicts).toEqual(lockConflicts);
+        expect(telemetry.submissions).toEqual([]);
+      },
+    );
   });
 });

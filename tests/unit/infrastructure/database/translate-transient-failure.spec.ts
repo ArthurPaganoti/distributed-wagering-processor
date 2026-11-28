@@ -7,10 +7,14 @@ import {
 } from '@mikro-orm/postgresql';
 import { describe, expect, it } from 'bun:test';
 import {
+  isLockConflict,
   isTransientDatabaseFailure,
   translateTransientFailure,
 } from '../../../../infrastructure/database/translate-transient-failure.js';
-import { TemporarilyUnavailableError } from '../../../../src/core/application/errors/temporarily-unavailable.error.js';
+import {
+  TemporarilyUnavailableError,
+  TemporaryFailureReason,
+} from '../../../../src/core/application/errors/temporarily-unavailable.error.js';
 import { rejectionOf } from '../../../support/rejection.js';
 
 function withCode(code: unknown): Error {
@@ -106,5 +110,50 @@ describe('translateTransientFailure', () => {
         translateTransientFailure(() => Promise.reject(failure)),
       ),
     ).toBe(failure);
+  });
+
+  it.each([
+    ['a deadlock', '40P01'],
+    ['a serialization failure', '40001'],
+    ['a lock that was not available', '55P03'],
+  ])('marks %s as a lock conflict', async (_description, code) => {
+    const error = await rejectionOf(
+      translateTransientFailure(() =>
+        Promise.reject(Object.assign(new Error('lock'), { code })),
+      ),
+    );
+
+    expect(error).toBeInstanceOf(TemporarilyUnavailableError);
+    expect((error as TemporarilyUnavailableError).reason).toBe(
+      TemporaryFailureReason.LockConflict,
+    );
+    expect((error as TemporarilyUnavailableError).isLockConflict()).toBe(true);
+    expect(isLockConflict(Object.assign(new Error('lock'), { code }))).toBe(
+      true,
+    );
+  });
+
+  it('marks a lost connection as a connection failure, not a lock conflict', async () => {
+    const error = await rejectionOf(
+      translateTransientFailure(() =>
+        Promise.reject(
+          Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }),
+        ),
+      ),
+    );
+
+    expect((error as TemporarilyUnavailableError).reason).toBe(
+      TemporaryFailureReason.Connection,
+    );
+    expect((error as TemporarilyUnavailableError).isLockConflict()).toBe(false);
+    expect(isLockConflict(new Error('no code'))).toBe(false);
+  });
+
+  it('marks the lock exceptions of the orm as lock conflicts', () => {
+    const cause = new Error('lock');
+
+    expect(isLockConflict(new DeadlockException(cause))).toBe(true);
+    expect(isLockConflict(new LockWaitTimeoutException(cause))).toBe(true);
+    expect(isLockConflict(new ConnectionException(cause))).toBe(false);
   });
 });

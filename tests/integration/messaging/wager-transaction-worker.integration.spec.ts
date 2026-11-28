@@ -20,6 +20,10 @@ import type {
 } from '../../../src/modules/wagering/application/use-cases/submit-wager-transaction.use-case.js';
 import { WagerTransactionConsumer } from '../../../src/modules/wagering/presentation/queue/wager-transaction-consumer.js';
 import type { Wallet } from '../../../src/modules/wallet/domain/wallet.js';
+import {
+  RecordingTelemetry,
+  RecordingLogContext,
+} from '../../support/recording-telemetry.js';
 import { rejectionOf } from '../../support/rejection.js';
 import {
   createTestQueueClient,
@@ -81,6 +85,8 @@ function poller(
       recordFailure,
       { maximumReceiveCount, retryBaseDelaySeconds: 0 },
       silentLogger,
+      new RecordingTelemetry(),
+      new RecordingLogContext(),
     ),
     {
       queueName: queues.queueName,
@@ -552,6 +558,8 @@ describe('Wager transaction worker against MiniStack and PostgreSQL', () => {
         recordFailure,
         { maximumReceiveCount, retryBaseDelaySeconds: 0 },
         silentLogger,
+        new RecordingTelemetry(),
+        new RecordingLogContext(),
       ),
       {
         queueName: `missing-${crypto.randomUUID()}.fifo`,

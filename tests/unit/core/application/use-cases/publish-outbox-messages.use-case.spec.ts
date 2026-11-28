@@ -10,6 +10,7 @@ import {
 import { PublishOutboxMessagesUseCase } from '../../../../../src/core/application/use-cases/publish-outbox-messages.use-case.js';
 import { OutboxMessage } from '../../../../../src/core/domain/outbox/outbox-message.js';
 import { FixedClock } from '../../../../support/in-memory-wagering.js';
+import { RecordingTelemetry } from '../../../../support/recording-telemetry.js';
 
 const now = new Date('2026-11-28T10:00:00.000Z');
 
@@ -79,16 +80,24 @@ const publishEverything = (messages: readonly OutboxMessage[]) =>
   reportOf(messages.map((message) => message.id));
 
 let clock: FixedClock;
+let telemetry: RecordingTelemetry;
 
 function useCase(store: OutboxStorePort, publisher: EventPublisherPort) {
-  return new PublishOutboxMessagesUseCase(store, publisher, clock, {
-    batchSize: 2,
-    leaseMilliseconds: 30_000,
-  });
+  return new PublishOutboxMessagesUseCase(
+    store,
+    publisher,
+    clock,
+    {
+      batchSize: 2,
+      leaseMilliseconds: 30_000,
+    },
+    telemetry,
+  );
 }
 
 beforeEach(() => {
   clock = new FixedClock(now);
+  telemetry = new RecordingTelemetry();
 });
 
 describe('PublishOutboxMessagesUseCase', () => {
@@ -212,5 +221,46 @@ describe('PublishOutboxMessagesUseCase', () => {
       failed: 0,
       failureReasons: [],
     });
+  });
+
+  it('records how long each published event waited and schedules nothing', async () => {
+    const store = new RecordingOutboxStore([
+      pendingMessage('event-1'),
+      pendingMessage('event-2'),
+    ]);
+
+    clock.set(new Date('2026-11-28T10:00:01.500Z'));
+    await useCase(
+      store,
+      new ScriptedEventPublisher(publishEverything),
+    ).execute();
+
+    expect(telemetry.publicationLags).toEqual([1_500, 1_500]);
+    expect(telemetry.retries).toEqual([]);
+  });
+
+  it('counts the refused events as outbox retries', async () => {
+    const store = new RecordingOutboxStore([
+      pendingMessage('event-1'),
+      pendingMessage('event-2'),
+    ]);
+    const publisher = new ScriptedEventPublisher(() =>
+      Promise.reject(new Error('sqs is down')),
+    );
+
+    await useCase(store, publisher).execute();
+
+    expect(telemetry.retries).toEqual([{ source: 'outbox', count: 2 }]);
+    expect(telemetry.publicationLags).toEqual([]);
+  });
+
+  it('records nothing when nothing is due', async () => {
+    await useCase(
+      new RecordingOutboxStore([]),
+      new ScriptedEventPublisher(publishEverything),
+    ).execute();
+
+    expect(telemetry.retries).toEqual([]);
+    expect(telemetry.publicationLags).toEqual([]);
   });
 });

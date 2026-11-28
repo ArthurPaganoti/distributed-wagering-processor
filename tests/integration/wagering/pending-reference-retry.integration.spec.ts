@@ -22,6 +22,7 @@ import { RejectionCode } from '../../../src/modules/wagering/domain/failure-code
 import { WagerTransactionKind } from '../../../src/modules/wagering/domain/wager-transaction-kind.js';
 import { WagerTransactionStatus } from '../../../src/modules/wagering/domain/wager-transaction-status.js';
 import type { Wallet } from '../../../src/modules/wallet/domain/wallet.js';
+import { RecordingTelemetry } from '../../support/recording-telemetry.js';
 import { testEnvironment } from '../../support/test-environment.js';
 import {
   brl,
@@ -84,6 +85,7 @@ function retry(
         backoff: { initialDelay: 1_000, maximumDelay: 60_000 },
       },
     },
+    new RecordingTelemetry(),
   );
 }
 

@@ -18,6 +18,7 @@ describe('WorkerConfiguration', () => {
       expect(result.success).toBe(true);
 
       if (result.success) {
+        expect(result.data.http).toEqual({ port: 3001 });
         expect(result.data.publisher).toEqual({
           leaseSeconds: 30,
           pollIntervalMilliseconds: 500,
@@ -41,7 +42,10 @@ describe('WorkerConfiguration', () => {
         PENDING_REFERENCE_MAXIMUM_DELAY_MILLISECONDS: '400',
         PENDING_REFERENCE_LEASE_SECONDS: '3',
         PENDING_REFERENCE_POLL_INTERVAL_MILLISECONDS: '60',
+        WORKER_PORT: '4001',
       });
+
+      expect(result.success && result.data.http).toEqual({ port: 4001 });
 
       expect(result.success && result.data.publisher).toEqual({
         leaseSeconds: 2,
@@ -66,6 +70,9 @@ describe('WorkerConfiguration', () => {
     });
 
     it.each([
+      ['WORKER_PORT', '0'],
+      ['WORKER_PORT', '65536'],
+      ['WORKER_PORT', 'not-a-number'],
       ['OUTBOX_LEASE_SECONDS', '0'],
       ['OUTBOX_LEASE_SECONDS', '3601'],
       ['OUTBOX_LEASE_SECONDS', 'not-a-number'],

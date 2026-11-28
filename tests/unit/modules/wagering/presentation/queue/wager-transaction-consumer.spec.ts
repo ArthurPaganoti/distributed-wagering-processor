@@ -18,6 +18,10 @@ import {
   wagerTransactionsConsumerName,
 } from '../../../../../../src/modules/wagering/presentation/queue/wager-transaction-consumer.js';
 import { parseWagerTransactionRequested } from '../../../../../../src/modules/wagering/presentation/queue/wager-transaction-requested.message.js';
+import {
+  RecordingTelemetry,
+  RecordingLogContext,
+} from '../../../../../support/recording-telemetry.js';
 
 const data = {
   providerId: 'provider-a',
@@ -54,6 +58,8 @@ let recorded: SubmitWagerTransactionCommand[];
 let submitFailure: unknown;
 let recordFailureError: unknown;
 let warnings: string[];
+let telemetry: RecordingTelemetry;
+let logContext: RecordingLogContext;
 let errors: string[];
 
 function consumer(maximumReceiveCount = 5, retryBaseDelaySeconds = 1) {
@@ -78,10 +84,10 @@ function consumer(maximumReceiveCount = 5, retryBaseDelaySeconds = 1) {
   const logger: LoggerService = {
     log: () => undefined,
     warn: (message: unknown) => {
-      warnings.push(String(message));
+      warnings.push(JSON.stringify(message));
     },
     error: (message: unknown) => {
-      errors.push(String(message));
+      errors.push(JSON.stringify(message));
     },
   };
 
@@ -90,6 +96,8 @@ function consumer(maximumReceiveCount = 5, retryBaseDelaySeconds = 1) {
     recordFailure,
     { maximumReceiveCount, retryBaseDelaySeconds },
     logger,
+    telemetry,
+    logContext,
   );
 }
 
@@ -106,6 +114,8 @@ beforeEach(() => {
   recordFailureError = undefined;
   warnings = [];
   errors = [];
+  telemetry = new RecordingTelemetry();
+  logContext = new RecordingLogContext();
 });
 
 describe('parseWagerTransactionRequested', () => {
@@ -381,6 +391,76 @@ describe('WagerTransactionConsumer', () => {
       await consumer(1).handle(received(envelope(), 1));
 
       expect(errors[0]).toContain('UNEXPECTED_ERROR');
+    });
+  });
+
+  describe('telemetry and log context', () => {
+    it('processes a message inside a log context with its message, provider and wallet', async () => {
+      await consumer().handle(received(envelope()));
+
+      expect(logContext.opened).toEqual([
+        {
+          messageId: 'msg-123',
+          correlationId: 'msg-123',
+          providerId: data.providerId,
+          walletId: data.walletId,
+        },
+      ]);
+    });
+
+    it('counts a retry from the queue', async () => {
+      submitFailure = new TemporarilyUnavailableError(
+        'database',
+        new Error('down'),
+      );
+
+      await consumer(5).handle(received(envelope(), 1));
+
+      expect(telemetry.retries).toEqual([{ source: 'queue', count: 1 }]);
+      expect(telemetry.deadLetters).toEqual([]);
+    });
+
+    it('counts a dead letter with its reason, for a broken message and for the last attempt', async () => {
+      await consumer().handle(received('not json'));
+
+      submitFailure = new TemporarilyUnavailableError(
+        'database',
+        new Error('down'),
+      );
+
+      await consumer(1).handle(received(envelope(), 1));
+
+      expect(telemetry.deadLetters).toEqual([
+        'INVALID_MESSAGE',
+        'TEMPORARILY_UNAVAILABLE',
+      ]);
+      expect(telemetry.retries).toEqual([]);
+    });
+
+    it('logs the retry and the dead letter with the queue message id and the reason as fields', async () => {
+      submitFailure = new TemporarilyUnavailableError(
+        'database',
+        new Error('down'),
+      );
+
+      await consumer(5).handle(received(envelope(), 2));
+      await consumer().handle(received('not json'));
+
+      expect(warnings.map((warning) => JSON.parse(warning) as unknown)).toEqual(
+        [
+          {
+            message: 'Queue message failed and will be retried',
+            queueMessageId: 'queue-message-1',
+            reason: 'TEMPORARILY_UNAVAILABLE',
+            count: 2,
+          },
+          {
+            message: 'Queue message moved to the dead letter queue',
+            queueMessageId: 'queue-message-1',
+            reason: 'INVALID_MESSAGE',
+          },
+        ],
+      );
     });
   });
 });

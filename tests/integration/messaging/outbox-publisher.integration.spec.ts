@@ -17,6 +17,7 @@ import {
   IntegrationEvent,
 } from '../../../src/core/domain/events/integration-event.js';
 import { OutboxMessage } from '../../../src/core/domain/outbox/outbox-message.js';
+import { RecordingTelemetry } from '../../support/recording-telemetry.js';
 import {
   createTestQueueClient,
   TemporaryEventsQueue,
@@ -101,6 +102,7 @@ function publisher(
     new SqsEventPublisher(client, queueName),
     new SystemClock(),
     { batchSize: 10, leaseMilliseconds },
+    new RecordingTelemetry(),
   );
 }
 

@@ -8,6 +8,7 @@ import {
   maximumCorrelationIdLength,
 } from '../../../../../../src/core/presentation/http/correlation/correlation-id.middleware.js';
 import { SequentialIdentifierGenerator } from '../../../../../support/in-memory-wagering.js';
+import { RecordingLogContext } from '../../../../../support/recording-telemetry.js';
 
 function run(header: string | string[] | undefined) {
   const request = {
@@ -23,12 +24,14 @@ function run(header: string | string[] | undefined) {
   const next: NextFunction = () => {
     nextCalls += 1;
   };
+  const logContext = new RecordingLogContext();
 
   new CorrelationIdMiddleware(
     new SequentialIdentifierGenerator('correlation'),
+    logContext,
   ).use(request, response, next);
 
-  return { request, headers, nextCalls };
+  return { request, headers, nextCalls, logContext };
 }
 
 describe('CorrelationIdMiddleware', () => {
@@ -71,5 +74,14 @@ describe('correlationIdOf', () => {
     expect(() => correlationIdOf({})).toThrow(
       'The correlation id middleware did not run',
     );
+  });
+
+  it('runs the rest of the request inside a log context with the correlation id', () => {
+    const { logContext, nextCalls } = run('caller-correlation');
+
+    expect(logContext.opened).toEqual([
+      { correlationId: 'caller-correlation' },
+    ]);
+    expect(nextCalls).toBe(1);
   });
 });

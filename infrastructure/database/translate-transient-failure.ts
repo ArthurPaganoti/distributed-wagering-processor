@@ -3,7 +3,10 @@ import {
   DeadlockException,
   LockWaitTimeoutException,
 } from '@mikro-orm/postgresql';
-import { TemporarilyUnavailableError } from '../../src/core/application/errors/temporarily-unavailable.error.js';
+import {
+  TemporarilyUnavailableError,
+  TemporaryFailureReason,
+} from '../../src/core/application/errors/temporarily-unavailable.error.js';
 import { errorCodeOf } from '../../src/core/errors/error-code-of.js';
 
 const networkErrorCodes: ReadonlySet<string> = new Set([
@@ -17,10 +20,14 @@ const networkErrorCodes: ReadonlySet<string> = new Set([
   'ENETUNREACH',
 ]);
 
-const transientPostgresStates: ReadonlySet<string> = new Set([
+const lockConflictPostgresStates: ReadonlySet<string> = new Set([
   '40001',
   '40P01',
   '55P03',
+]);
+
+const transientPostgresStates: ReadonlySet<string> = new Set([
+  ...lockConflictPostgresStates,
   '57P01',
   '57P02',
   '57P03',
@@ -51,6 +58,26 @@ export function isTransientDatabaseFailure(error: unknown): boolean {
   );
 }
 
+export function isLockConflict(error: unknown): boolean {
+  const isLockException =
+    error instanceof DeadlockException ||
+    error instanceof LockWaitTimeoutException;
+
+  if (isLockException) {
+    return true;
+  }
+
+  const code = errorCodeOf(error);
+
+  return code !== undefined && lockConflictPostgresStates.has(code);
+}
+
+function reasonOf(error: unknown): TemporaryFailureReason {
+  return isLockConflict(error)
+    ? TemporaryFailureReason.LockConflict
+    : TemporaryFailureReason.Connection;
+}
+
 export async function translateTransientFailure<Result>(
   work: () => Promise<Result>,
 ): Promise<Result> {
@@ -58,7 +85,7 @@ export async function translateTransientFailure<Result>(
     return await work();
   } catch (error) {
     if (isTransientDatabaseFailure(error)) {
-      throw new TemporarilyUnavailableError('database', error);
+      throw new TemporarilyUnavailableError('database', error, reasonOf(error));
     }
 
     throw error;

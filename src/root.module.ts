@@ -16,15 +16,7 @@ import { IdentifierGeneratorPort } from './core/application/ports/identifier-gen
 import { AuthenticationGuard } from './core/presentation/http/authentication/authentication.guard.js';
 import { CorrelationIdMiddleware } from './core/presentation/http/correlation/correlation-id.middleware.js';
 import { HttpErrorFilter } from './core/presentation/http/errors/http-error.filter.js';
-import {
-  type DependencyHealthCheckPort,
-  dependencyHealthChecksToken,
-} from './modules/health/application/ports/dependency-health-check.port.js';
-import { MetricsExpositionPort } from './modules/health/application/ports/metrics-exposition.port.js';
-import { CheckReadinessUseCase } from './modules/health/application/use-cases/check-readiness.use-case.js';
-import { ReadMetricsUseCase } from './modules/health/application/use-cases/read-metrics.use-case.js';
-import { HealthController } from './modules/health/presentation/http/health.controller.js';
-import { MetricsController } from './modules/health/presentation/http/metrics.controller.js';
+import { RequestLogMiddleware } from './core/presentation/http/logging/request-log.middleware.js';
 import { WagerTransactionReaderPort } from './modules/wagering/application/ports/wager-transaction-reader.port.js';
 import { WageringUnitOfWorkPort } from './modules/wagering/application/ports/wagering-unit-of-work.port.js';
 import { FindProviderWagerTransactionUseCase } from './modules/wagering/application/use-cases/find-provider-wager-transaction.use-case.js';
@@ -39,6 +31,10 @@ import { GetWalletUseCase } from './modules/wallet/application/use-cases/get-wal
 import { ListWalletLedgerUseCase } from './modules/wallet/application/use-cases/list-wallet-ledger.use-case.js';
 import { ReconcileWalletUseCase } from './modules/wallet/application/use-cases/reconcile-wallet.use-case.js';
 import { WalletsController } from './modules/wallet/presentation/http/wallets.controller.js';
+import {
+  operationsControllers,
+  operationsProviders,
+} from './operations.providers.js';
 import { wagerSubmissionProviders } from './wager-submission.providers.js';
 
 @Module({
@@ -51,22 +47,16 @@ import { wagerSubmissionProviders } from './wager-submission.providers.js';
     ObservabilityModule,
   ],
   controllers: [
-    HealthController,
-    MetricsController,
+    ...operationsControllers,
     WalletOpeningController,
     WalletsController,
     WagerTransactionsController,
     ProviderWagerTransactionsController,
   ],
   providers: [
+    ...operationsProviders,
     { provide: APP_GUARD, useClass: AuthenticationGuard },
     { provide: APP_FILTER, useClass: HttpErrorFilter },
-    {
-      provide: CheckReadinessUseCase,
-      inject: [dependencyHealthChecksToken],
-      useFactory: (healthChecks: DependencyHealthCheckPort[]) =>
-        new CheckReadinessUseCase(healthChecks),
-    },
     ...wagerSubmissionProviders,
     {
       provide: OpenWalletUseCase,
@@ -97,12 +87,6 @@ import { wagerSubmissionProviders } from './wager-submission.providers.js';
       ) => new ReconcileWalletUseCase(wallets, recorder),
     },
     {
-      provide: ReadMetricsUseCase,
-      inject: [MetricsExpositionPort],
-      useFactory: (metrics: MetricsExpositionPort) =>
-        new ReadMetricsUseCase(metrics),
-    },
-    {
       provide: GetWagerTransactionUseCase,
       inject: [WagerTransactionReaderPort],
       useFactory: (transactions: WagerTransactionReaderPort) =>
@@ -119,7 +103,7 @@ import { wagerSubmissionProviders } from './wager-submission.providers.js';
 export class RootModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer
-      .apply(CorrelationIdMiddleware)
+      .apply(CorrelationIdMiddleware, RequestLogMiddleware)
       .forRoutes({ path: '*path', method: RequestMethod.ALL });
   }
 }

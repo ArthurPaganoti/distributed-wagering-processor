@@ -1,8 +1,10 @@
 import 'reflect-metadata';
-import { type INestApplicationContext, Logger } from '@nestjs/common';
+import { type INestApplication, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { WorkerConfiguration } from '../infrastructure/configuration/worker/worker-configuration.js';
 import { OutboxPublisherLoop } from '../infrastructure/messaging/outbox-publisher-loop.js';
 import { SqsQueuePoller } from '../infrastructure/messaging/sqs-queue-poller.js';
+import { JsonLogger } from '../infrastructure/observability/json-logger.js';
 import { PendingReferenceRetryLoop } from '../infrastructure/scheduling/pending-reference-retry-loop.js';
 import { WorkerModule } from './worker.module.js';
 
@@ -10,7 +12,7 @@ const shutdownSignals = ['SIGTERM', 'SIGINT'] as const;
 const cleanExitCode = 0;
 
 async function stopGracefully(
-  application: INestApplicationContext,
+  application: INestApplication,
   logger: Logger,
   signal: string,
 ): Promise<void> {
@@ -23,7 +25,12 @@ async function stopGracefully(
 }
 
 async function bootstrap() {
-  const application = await NestFactory.createApplicationContext(WorkerModule);
+  const application = await NestFactory.create(WorkerModule, {
+    bufferLogs: true,
+  });
+
+  application.useLogger(application.get(JsonLogger));
+
   const logger = new Logger('Worker');
   let shutdown: Promise<void> | undefined;
 
@@ -33,6 +40,7 @@ async function bootstrap() {
     });
   }
 
+  await application.listen(application.get(WorkerConfiguration).http.port);
   await application.get(SqsQueuePoller).start();
   application.get(OutboxPublisherLoop).start();
   application.get(PendingReferenceRetryLoop).start();

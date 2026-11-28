@@ -5,8 +5,10 @@ import {
   type Environment,
   type EnvironmentParseResult,
   mapEnvironment,
+  networkPort,
 } from '../environment/environment-validation.js';
 
+const defaultWorkerPort = 3001;
 const longestLeaseSeconds = 3_600;
 const defaultLeaseSeconds = 30;
 const shortestPollIntervalMilliseconds = 10;
@@ -38,6 +40,7 @@ const pollIntervalMilliseconds = () =>
 
 const workerEnvironmentSchema = z
   .object({
+    WORKER_PORT: networkPort.default(defaultWorkerPort),
     OUTBOX_LEASE_SECONDS: leaseSeconds(),
     OUTBOX_POLL_INTERVAL_MILLISECONDS: pollIntervalMilliseconds(),
     PENDING_REFERENCE_MAXIMUM_ATTEMPTS: boundedWholeNumber(
@@ -87,6 +90,7 @@ export interface PendingReferenceRetrySchedule {
 
 export class WorkerConfiguration {
   private constructor(
+    readonly http: { readonly port: number },
     readonly publisher: OutboxPublisherSettings,
     readonly pendingReferences: PendingReferenceRetrySchedule,
   ) {}
@@ -99,6 +103,7 @@ export class WorkerConfiguration {
       environment,
       (parsed) =>
         new WorkerConfiguration(
+          { port: parsed.WORKER_PORT },
           {
             leaseSeconds: parsed.OUTBOX_LEASE_SECONDS,
             pollIntervalMilliseconds: parsed.OUTBOX_POLL_INTERVAL_MILLISECONDS,

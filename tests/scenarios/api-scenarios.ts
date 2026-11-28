@@ -1,3 +1,6 @@
+import { mkdtempSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { SQSClient } from '@aws-sdk/client-sqs';
 import { SQL, type Subprocess } from 'bun';
 import { migrateTestDatabase } from '../support/migrated-test-database.js';
@@ -10,6 +13,20 @@ import {
 import { testEnvironment } from '../support/test-environment.js';
 
 type Json = Record<string, unknown>;
+
+const processLogDirectory = mkdtempSync(join(tmpdir(), 'wagering-scenarios-'));
+const firstWorkerPort = 3201;
+const workerPorts = new Map<Subprocess, number>();
+const workerLogFiles = new Map<Subprocess, string>();
+const instanceLogFiles = new Map<number, string>();
+let nextLogNumber = 0;
+let nextWorkerPort = firstWorkerPort;
+
+function nextLogFile(kind: string): string {
+  nextLogNumber += 1;
+
+  return join(processLogDirectory, `${kind}-${String(nextLogNumber)}.log`);
+}
 
 interface ApiAnswer {
   readonly status: number;
@@ -296,14 +313,19 @@ function startInstance(
   port: number,
   overrides: Record<string, string> = {},
 ): Subprocess {
+  const logFile = nextLogFile('api');
+
+  instanceLogFiles.set(port, logFile);
+
   return Bun.spawn(['bun', 'src/main.ts'], {
     env: {
       ...process.env,
       ...testEnvironment,
       PORT: String(port),
+      LOG_LEVEL: 'info',
       ...overrides,
     },
-    stdout: 'ignore',
+    stdout: Bun.file(logFile),
     stderr: 'ignore',
   });
 }
@@ -3503,10 +3525,17 @@ function startWorker(environment: Record<string, string> = {}): Subprocess {
     throw new Error('the scenario queues were not created');
   }
 
-  return Bun.spawn(['bun', 'src/worker.ts'], {
+  const port = nextWorkerPort;
+  const logFile = nextLogFile('worker');
+
+  nextWorkerPort += 1;
+
+  const worker = Bun.spawn(['bun', 'src/worker.ts'], {
     env: {
       ...process.env,
       ...testEnvironment,
+      WORKER_PORT: String(port),
+      LOG_LEVEL: 'info',
       WAGER_TRANSACTIONS_QUEUE: queues.queueName,
       WAGER_TRANSACTIONS_DEAD_LETTER_QUEUE: queues.deadLetterQueueName,
       SQS_WAIT_TIME_SECONDS: '1',
@@ -3526,9 +3555,14 @@ function startWorker(environment: Record<string, string> = {}): Subprocess {
       ),
       ...environment,
     },
-    stdout: 'pipe',
+    stdout: Bun.file(logFile),
     stderr: 'ignore',
   });
+
+  workerPorts.set(worker, port);
+  workerLogFiles.set(worker, logFile);
+
+  return worker;
 }
 
 async function startWorkers(): Promise<void> {
@@ -4219,7 +4253,9 @@ async function queueScenarios(): Promise<void> {
       await Promise.all(messages.map((message) => sendToQueue(message.body)));
       await waitFor(async () => (await ledgerCounts(wallet.id)).debits >= 20);
 
-      const outputs = workers.map((worker) => worker.stdout);
+      const stoppedLogFiles = workers.map((worker) =>
+        workerLogFiles.get(worker),
+      );
 
       for (const worker of workers) {
         worker.kill('SIGTERM');
@@ -4232,11 +4268,9 @@ async function queueScenarios(): Promise<void> {
 
       equal(exitCodes, [0, 0, 0], 'códigos de saída');
 
-      for (const output of outputs) {
+      for (const logFile of stoppedLogFiles) {
         const text =
-          typeof output === 'number' || output === undefined
-            ? ''
-            : await new Response(output).text();
+          logFile === undefined ? '' : await Bun.file(logFile).text();
 
         check(
           text.includes('Received SIGTERM, finishing the messages in progress'),
@@ -5377,6 +5411,330 @@ async function pendingReferenceScenarios(): Promise<void> {
   );
 }
 
+function metricValueIn(
+  text: string,
+  name: string,
+  labels: Record<string, string> = {},
+): number {
+  return text
+    .split('\n')
+    .filter(
+      (line) => line.startsWith(`${name}{`) || line.startsWith(`${name} `),
+    )
+    .filter((line) =>
+      Object.entries(labels).every(([label, value]) =>
+        line.includes(`${label}="${value}"`),
+      ),
+    )
+    .reduce((sum, line) => sum + Number(line.split(' ').at(-1)), 0);
+}
+
+async function metricsOf(port: number): Promise<string> {
+  return (await fetch(`http://localhost:${String(port)}/metrics`)).text();
+}
+
+async function workerMetric(
+  name: string,
+  labels: Record<string, string> = {},
+): Promise<number> {
+  const texts = await Promise.all(
+    workers.map((worker) => metricsOf(workerPorts.get(worker) ?? 0)),
+  );
+
+  return texts.reduce(
+    (sum, text) => sum + metricValueIn(text, name, labels),
+    0,
+  );
+}
+
+function jsonLinesIn(text: string): { lines: Json[]; broken: string[] } {
+  const lines: Json[] = [];
+  const broken: string[] = [];
+
+  for (const line of text.split('\n')) {
+    if (line.trim().length === 0) {
+      continue;
+    }
+
+    try {
+      lines.push(JSON.parse(line) as Json);
+    } catch {
+      broken.push(line);
+    }
+  }
+
+  return { lines, broken };
+}
+
+async function observabilityScenarios(): Promise<void> {
+  await scenario(
+    'observabilidade: a API conta as transações por status, as duplicatas e a latência, e o log traz os ids sem o valor',
+    async () => {
+      const [port = instancePorts[0]] = instancePorts;
+      const before = await metricsOf(port);
+      const wallet = await openWallet('100.00');
+      const processed = await submit(
+        wallet,
+        { kind: 'BET', amount: '31.00', externalTransactionId: unique('bet') },
+        port,
+      );
+      const replayed = await submit(
+        wallet,
+        {
+          kind: 'BET',
+          amount: '31.00',
+          externalTransactionId: processed.externalTransactionId,
+        },
+        port,
+      );
+      const correlationId = unique('correlation');
+      const rejectedBody = operationBody(wallet, {
+        kind: 'BET',
+        amount: '900.00',
+      });
+      const rejected = await call(
+        'POST',
+        '/wagering/transactions',
+        {
+          body: rejectedBody,
+          headers: {
+            'idempotency-key': `provider-a:${String(rejectedBody['externalTransactionId'])}`,
+            'x-correlation-id': correlationId,
+          },
+        },
+        port,
+      );
+      const after = await metricsOf(port);
+      const delta = (name: string, labels: Record<string, string> = {}) =>
+        metricValueIn(after, name, labels) -
+        metricValueIn(before, name, labels);
+
+      equal(replayed.body['idempotentReplay'], true, 'o replay');
+      equal(rejected.status, 422, 'a rejeição');
+      equal(
+        delta('wagering_transactions_total', {
+          channel: 'http',
+          kind: 'BET',
+          status: 'PROCESSED',
+        }),
+        1,
+        'uma processada',
+      );
+      equal(
+        delta('wagering_transactions_total', {
+          channel: 'http',
+          kind: 'BET',
+          status: 'REJECTED',
+        }),
+        1,
+        'uma rejeitada',
+      );
+      equal(
+        delta('wagering_duplicates_total', { type: 'idempotent_replay' }),
+        1,
+        'um replay contado como duplicata',
+      );
+      check(
+        delta('wagering_transaction_processing_seconds_count', {
+          channel: 'http',
+        }) >= 3,
+        'a latência de cada submissão foi medida',
+      );
+
+      await Bun.sleep(200);
+
+      const { lines } = jsonLinesIn(
+        await Bun.file(instanceLogFiles.get(port) ?? '').text(),
+      );
+      const correlated = lines.filter(
+        (line) => line['correlationId'] === correlationId,
+      );
+
+      equal(
+        correlated.map((line) => line['message']),
+        ['Wager transaction submitted', 'HTTP request finished'],
+        'os logs da requisição levam o correlationId',
+      );
+      equal(
+        correlated[0]?.['transactionId'],
+        rejected.body['transactionId'],
+        'o log da transação leva o transactionId',
+      );
+      equal(correlated[0]?.['walletId'], wallet.id, 'e o walletId');
+      equal(correlated[0]?.['providerId'], 'provider-a', 'e o providerId');
+      equal(
+        correlated[0]?.['failureCode'],
+        'INSUFFICIENT_FUNDS',
+        'e o código da rejeição',
+      );
+      check(
+        !JSON.stringify(correlated).includes('900.00'),
+        'o valor da aposta não aparece no log',
+      );
+    },
+  );
+
+  await scenario(
+    'observabilidade: os workers contam a fila, as entregas repetidas, os retries, a DLQ e o atraso da outbox, e o log traz o messageId',
+    async () => {
+      const before = {
+        queued: await workerMetric('wagering_transactions_total', {
+          channel: 'queue',
+        }),
+        redeliveries: await workerMetric('wagering_duplicates_total', {
+          type: 'inbox_redelivery',
+        }),
+        deadLetters: await workerMetric('wagering_dead_letter_messages_total', {
+          reason: 'INVALID_MESSAGE',
+        }),
+        pendingRetries: await workerMetric('wagering_retries_total', {
+          source: 'pending_reference',
+        }),
+        published: await workerMetric('outbox_publication_lag_seconds_count'),
+      };
+      const wallet = await openWallet('100.00');
+      const message = queueOperation(wallet, { kind: 'BET', amount: '7.00' });
+
+      await sendToQueue(message.body, wallet.id);
+      await sendToQueue(message.body, wallet.id);
+      await sendToQueue('not json');
+      await submit(wallet, {
+        kind: 'REFUND',
+        amount: '7.00',
+        reference: unique('never-arrives'),
+      });
+      check(
+        await waitFor(
+          async () =>
+            (await workerMetric('wagering_duplicates_total', {
+              type: 'inbox_redelivery',
+            })) > before.redeliveries,
+        ),
+        'a entrega repetida foi contada',
+      );
+      check(
+        await waitFor(
+          async () =>
+            (await workerMetric('wagering_retries_total', {
+              source: 'pending_reference',
+            })) > before.pendingRetries,
+        ),
+        'os retries do worker de pendentes foram contados',
+      );
+      check(
+        await waitFor(
+          async () =>
+            (await workerMetric('wagering_dead_letter_messages_total', {
+              reason: 'INVALID_MESSAGE',
+            })) > before.deadLetters,
+        ),
+        'a mensagem quebrada foi contada na DLQ',
+      );
+      check(
+        await waitFor(
+          async () =>
+            (await workerMetric('outbox_publication_lag_seconds_count')) >
+            before.published,
+        ),
+        'o atraso da publicação foi medido',
+      );
+      equal(
+        (await workerMetric('wagering_transactions_total', {
+          channel: 'queue',
+        })) - before.queued,
+        1,
+        'uma transação pela fila, a repetida conta como duplicata',
+      );
+      check(
+        (
+          await metricsOf(workerPorts.get(workers[0] as Subprocess) ?? 0)
+        ).includes('outbox_oldest_pending_event_age_seconds'),
+        'o worker expõe a idade do evento mais antigo da outbox',
+      );
+
+      const workerLines = (
+        await Promise.all(
+          workers.map(async (worker) =>
+            jsonLinesIn(
+              await Bun.file(workerLogFiles.get(worker) ?? '').text(),
+            ),
+          ),
+        )
+      ).flatMap((parsed) => parsed.lines);
+      const submissionLog = workerLines.find(
+        (line) =>
+          line['messageId'] === message.messageId &&
+          line['message'] === 'Wager transaction submitted',
+      );
+
+      equal(
+        submissionLog?.['channel'],
+        'queue',
+        'o log da fila leva o messageId',
+      );
+      equal(submissionLog?.['walletId'], wallet.id, 'e o walletId');
+    },
+  );
+
+  await scenario(
+    'observabilidade: cada worker responde live e ready na própria porta',
+    async () => {
+      for (const worker of workers) {
+        const port = workerPorts.get(worker) ?? 0;
+        const live = await fetch(
+          `http://localhost:${String(port)}/health/live`,
+        );
+        const ready = await fetch(
+          `http://localhost:${String(port)}/health/ready`,
+        );
+
+        equal(
+          [live.status, ready.status],
+          [200, 200],
+          `health do worker na porta ${String(port)}`,
+        );
+      }
+    },
+  );
+}
+
+async function logScenarios(): Promise<void> {
+  await scenario(
+    'observabilidade: toda linha de log das APIs e dos workers é JSON, e nenhuma traz um campo de dinheiro ou o corpo de um pedido',
+    async () => {
+      const logFiles = readdirSync(processLogDirectory).map((name) =>
+        join(processLogDirectory, name),
+      );
+      let lineCount = 0;
+      const broken: string[] = [];
+      const leaking: string[] = [];
+
+      for (const logFile of logFiles) {
+        const parsed = jsonLinesIn(await Bun.file(logFile).text());
+
+        lineCount += parsed.lines.length;
+        broken.push(...parsed.broken);
+        leaking.push(
+          ...parsed.lines
+            .filter((line) =>
+              ['money', 'amount', 'body', 'payload', 'balance'].some(
+                (field) => field in line,
+              ),
+            )
+            .map((line) => JSON.stringify(line)),
+        );
+      }
+
+      console.log(
+        `         ${String(lineCount)} linhas de log em ${String(logFiles.length)} processos`,
+      );
+      check(lineCount > 0, 'há linhas de log');
+      equal(broken.slice(0, 3), [], 'linhas que não são JSON');
+      equal(leaking.slice(0, 3), [], 'linhas com dinheiro ou corpo de pedido');
+    },
+  );
+}
+
 async function main(): Promise<void> {
   console.log(
     'Preparando o banco de testes e subindo três instâncias da API...',
@@ -5407,10 +5765,12 @@ async function main(): Promise<void> {
     await startWorkers();
     await queueScenarios();
     await pendingReferenceScenarios();
+    await observabilityScenarios();
     await outboxScenarios();
     await stopWorkers();
     await infrastructureFailureScenarios();
     await databaseInvariantScenarios();
+    await logScenarios();
   } finally {
     await stopWorkers();
     await stopInstances();
