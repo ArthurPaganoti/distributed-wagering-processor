@@ -206,4 +206,32 @@ describe('Queue setup', () => {
       attributesBefore.VisibilityTimeout ?? '',
     );
   }, 60000);
+
+  it('applies a changed attribute when the setup runs again', async () => {
+    const runSetup = async (visibilityTimeoutSeconds: string) => {
+      const setupProcess = Bun.spawn(
+        [
+          'docker',
+          'compose',
+          'run',
+          '--rm',
+          '-e',
+          `VISIBILITY_TIMEOUT_SECONDS=${visibilityTimeoutSeconds}`,
+          'queue-setup',
+        ],
+        { stdout: 'ignore', stderr: 'pipe' },
+      );
+      return setupProcess.exited;
+    };
+
+    const changedExitCode = await runSetup('60');
+    const changedAttributes = await queueAttributes(wagerTransactionsQueue);
+    const restoredExitCode = await runSetup('30');
+    const restoredAttributes = await queueAttributes(wagerTransactionsQueue);
+
+    expect(changedExitCode).toBe(0);
+    expect(changedAttributes.VisibilityTimeout).toBe('60');
+    expect(restoredExitCode).toBe(0);
+    expect(restoredAttributes.VisibilityTimeout).toBe('30');
+  }, 60000);
 });

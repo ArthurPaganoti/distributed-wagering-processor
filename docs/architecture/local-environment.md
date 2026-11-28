@@ -33,7 +33,10 @@ São três serviços:
 - **ministack:** o emulador de SQS.
 - **queue-setup:** um container rápido que espera o MiniStack ficar pronto, cria as filas com a
   AWS CLI e termina. Usei a AWS CLI em vez de algum recurso próprio do MiniStack para que o
-  mesmo script sirva em qualquer emulador. Ele pode rodar quantas vezes for preciso sem dar erro.
+  mesmo script sirva em qualquer emulador. Ele pode rodar quantas vezes for preciso sem dar erro:
+  cria a fila que não existe e, na que já existe, aplica os atributos atuais. Assim, mudar
+  `SQS_VISIBILITY_TIMEOUT_SECONDS` ou `SQS_MAXIMUM_RECEIVE_COUNT` no `.env` e rodar de novo basta
+  para a fila ficar com o valor novo.
 
 Alguns cuidados:
 

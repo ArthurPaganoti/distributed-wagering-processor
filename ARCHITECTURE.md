@@ -30,7 +30,8 @@ O `docker-compose.yml` sobe o Postgres e o MiniStack, e um container rápido cri
 Usei o **MiniStack** em vez do LocalStack porque, desde março de 2026, o LocalStack só sobe com
 conta e token. O MiniStack é gratuito, não pede conta e fala a mesma API da AWS.
 
-As imagens têm versão fixa, as portas são as padrão e tudo roda em UTC. A principal limitação é
+As imagens têm versão fixa, as portas são as padrão e tudo roda em UTC. O script das filas pode
+rodar de novo a qualquer momento: ele cria o que falta e aplica os atributos do `.env`. A principal limitação é
 que o MiniStack guarda as filas em memória.
 
 Detalhes: [docs/architecture/local-environment.md](docs/architecture/local-environment.md)
