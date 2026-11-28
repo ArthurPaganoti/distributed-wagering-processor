@@ -1,5 +1,11 @@
+import type { SQSClient } from '@aws-sdk/client-sqs';
 import { SQL, type Subprocess } from 'bun';
 import { migrateTestDatabase } from '../support/migrated-test-database.js';
+import {
+  createTestQueueClient,
+  TemporaryQueues,
+  wagerTransactionRequested,
+} from '../support/temporary-queues.js';
 import { testEnvironment } from '../support/test-environment.js';
 
 type Json = Record<string, unknown>;
@@ -31,6 +37,11 @@ const database = new SQL({
 const results: { name: string; failures: string[] }[] = [];
 let currentFailures: string[] = [];
 let instances: Subprocess[] = [];
+let workers: Subprocess[] = [];
+let queueClient: SQSClient | undefined;
+let scenarioQueues: TemporaryQueues | undefined;
+const workerCount = 3;
+const scenarioVisibilityTimeoutSeconds = 3;
 let nextInstance = 0;
 
 function check(condition: boolean, description: string): void {
@@ -41,6 +52,7 @@ function check(condition: boolean, description: string): void {
 
 function equal(actual: unknown, expected: unknown, description: string): void {
   const same = JSON.stringify(actual) === JSON.stringify(expected);
+
   check(
     same,
     `${description}: esperado ${JSON.stringify(expected)}, veio ${JSON.stringify(actual)}`,
@@ -52,14 +64,19 @@ async function scenario(
   work: () => Promise<void>,
 ): Promise<void> {
   currentFailures = [];
+
   try {
     await work();
   } catch (error) {
     currentFailures.push(`erro inesperado: ${String(error)}`);
   }
+
   results.push({ name, failures: currentFailures });
+
   const mark = currentFailures.length === 0 ? 'ok    ' : 'FALHOU';
+
   console.log(`${mark} ${name}`);
+
   for (const failure of currentFailures) {
     console.log(`         ${failure}`);
   }
@@ -67,7 +84,9 @@ async function scenario(
 
 function instancePort(): number {
   const port = instancePorts[nextInstance % instancePorts.length] ?? 3101;
+
   nextInstance += 1;
+
   return port;
 }
 
@@ -79,6 +98,7 @@ async function call(
 ): Promise<ApiAnswer> {
   const headers: Record<string, string> = { ...options.headers };
   let body: string | undefined;
+
   if (options.rawBody !== undefined) {
     body = options.rawBody;
     headers['content-type'] ??= 'application/json';
@@ -86,12 +106,14 @@ async function call(
     body = JSON.stringify(options.body);
     headers['content-type'] ??= 'application/json';
   }
+
   const response = await fetch(`http://localhost:${String(port)}${path}`, {
     method,
     headers,
     body,
   });
   const text = await response.text();
+
   return {
     status: response.status,
     body: text.length === 0 ? {} : (JSON.parse(text) as Json),
@@ -120,9 +142,11 @@ async function openWallet(
   const answer = await call('POST', '/wallets', {
     body: { playerId, initialBalance: money(amount, currency) },
   });
+
   if (answer.status !== 201) {
     throw new Error(`could not open a wallet: ${JSON.stringify(answer.body)}`);
   }
+
   return { id: String(answer.body['id']), playerId };
 }
 
@@ -176,11 +200,13 @@ async function submit(
     },
     port,
   );
+
   return { ...answer, externalTransactionId };
 }
 
 async function balanceOf(wallet: TestWallet): Promise<string> {
   const answer = await call('GET', `/wallets/${wallet.id}`);
+
   return String((answer.body['balance'] as Json | undefined)?.['amount']);
 }
 
@@ -191,6 +217,7 @@ async function ledgerCounts(walletId: string) {
      FROM wallet_ledger_entries WHERE wallet_id = $1`,
     [walletId],
   )) as { debits: number; credits: number }[];
+
   return row ?? { debits: 0, credits: 0 };
 }
 
@@ -198,6 +225,7 @@ async function countRows(table: string): Promise<number> {
   const [row] = (await database.unsafe(
     `SELECT count(*)::int AS total FROM ${table}`,
   )) as { total: number }[];
+
   return row?.total ?? 0;
 }
 
@@ -210,10 +238,12 @@ async function waitUntilReady(
       const response = await fetch(
         `http://localhost:${String(port)}/health/live`,
       );
+
       if (response.status === 200) {
         const ready = await fetch(
           `http://localhost:${String(port)}/health/ready`,
         );
+
         if (ready.status === expectedStatus) {
           return;
         }
@@ -222,8 +252,10 @@ async function waitUntilReady(
       await Bun.sleep(100);
       continue;
     }
+
     await Bun.sleep(100);
   }
+
   throw new Error(`the api on port ${String(port)} did not start`);
 }
 
@@ -252,6 +284,7 @@ async function stopInstances(): Promise<void> {
   for (const instance of instances) {
     instance.kill('SIGTERM');
   }
+
   await Promise.all(instances.map((instance) => instance.exited));
   instances = [];
 }
@@ -266,7 +299,9 @@ async function healthScenarios(): Promise<void> {
           200,
           `live na porta ${String(port)}`,
         );
+
         const ready = await call('GET', '/health/ready', {}, port);
+
         equal(ready.status, 200, `ready na porta ${String(port)}`);
         equal(ready.body['status'], 'ready', 'status do ready');
       }
@@ -279,12 +314,15 @@ async function healthScenarios(): Promise<void> {
       const sent = await call('GET', '/health/live', {
         headers: { 'x-correlation-id': 'meu-pedido-1' },
       });
+
       equal(
         sent.headers.get('x-correlation-id'),
         'meu-pedido-1',
         'header devolvido',
       );
+
       const generated = await call('GET', '/health/live');
+
       check(
         (generated.headers.get('x-correlation-id') ?? '').length > 0,
         'gera um correlation id',
@@ -296,6 +334,7 @@ async function healthScenarios(): Promise<void> {
     'rota inexistente responde 404 com código estável',
     async () => {
       const answer = await call('GET', '/nao-existe');
+
       equal(answer.status, 404, 'status');
       equal(answer.body['code'], 'ROUTE_NOT_FOUND', 'código');
     },
@@ -311,15 +350,18 @@ async function walletScenarios(): Promise<void> {
         body: { playerId, initialBalance: money('1000.00') },
         headers: { 'x-correlation-id': 'abertura-1' },
       });
+
       equal(answer.status, 201, 'status');
       equal(answer.body['playerId'], playerId, 'jogador');
       equal(answer.body['balance'], money('1000.00'), 'saldo como texto');
       equal(answer.body['version'], 1, 'versão inicial');
+
       const walletId = String(answer.body['id']);
       const openings = await database.unsafe(
         `SELECT status, amount::text AS amount FROM wager_transactions WHERE wallet_id = $1 AND kind = 'OPENING'`,
         [walletId],
       );
+
       equal(
         openings,
         [{ status: 'PROCESSED', amount: '1000.00' }],
@@ -330,12 +372,14 @@ async function walletScenarios(): Promise<void> {
         { debits: 0, credits: 1 },
         'lançamentos',
       );
+
       const events = (await database.unsafe(
         `SELECT event_type, payload ->> 'correlationId' AS correlation FROM outbox_messages
        WHERE aggregate_id = $1 OR aggregate_id IN (SELECT id FROM wager_transactions WHERE wallet_id = $1)
        ORDER BY event_type`,
         [walletId],
       )) as { event_type: string; correlation: string }[];
+
       equal(
         events.map((event) => event.event_type),
         ['WagerTransactionProcessed', 'WalletBalanceChanged'],
@@ -352,15 +396,18 @@ async function walletScenarios(): Promise<void> {
     'abrir wallet com saldo zero não cria transação nem lançamento',
     async () => {
       const wallet = await openWallet('0.00');
+
       equal(
         await ledgerCounts(wallet.id),
         { debits: 0, credits: 0 },
         'lançamentos',
       );
+
       const openings = await database.unsafe(
         'SELECT 1 FROM wager_transactions WHERE wallet_id = $1',
         [wallet.id],
       );
+
       equal(openings.length, 0, 'transações');
     },
   );
@@ -372,14 +419,17 @@ async function walletScenarios(): Promise<void> {
       const duplicate = await call('POST', '/wallets', {
         body: { playerId: wallet.playerId, initialBalance: money('5.00') },
       });
+
       equal(duplicate.status, 409, 'status da duplicada');
       equal(duplicate.body['code'], 'WALLET_ALREADY_EXISTS', 'código');
+
       const otherCurrency = await call('POST', '/wallets', {
         body: {
           playerId: wallet.playerId,
           initialBalance: money('5.00', 'USD'),
         },
       });
+
       equal(otherCurrency.status, 201, 'wallet em USD');
     },
   );
@@ -395,6 +445,7 @@ async function walletScenarios(): Promise<void> {
           }),
         ),
       );
+
       equal(
         answers.filter((answer) => answer.status === 201).length,
         1,
@@ -405,10 +456,12 @@ async function walletScenarios(): Promise<void> {
         9,
         'conflitos',
       );
+
       const rows = await database.unsafe(
         'SELECT 1 FROM wallets WHERE player_id = $1',
         [playerId],
       );
+
       equal(rows.length, 1, 'wallets no banco');
     },
   );
@@ -467,12 +520,14 @@ async function walletScenarios(): Promise<void> {
       'INVALID_REQUEST',
     ],
   ];
+
   for (const [description, body, code] of invalidWalletBodies) {
     await scenario(
       `abrir wallet recusa ${description} com 400 ${code}`,
       async () => {
         const walletsBefore = await countRows('wallets');
         const answer = await call('POST', '/wallets', { body });
+
         equal(answer.status, 400, 'status');
         equal(answer.body['code'], code, 'código');
         equal(
@@ -486,6 +541,7 @@ async function walletScenarios(): Promise<void> {
 
   await scenario('JSON malformado responde 400 INVALID_REQUEST', async () => {
     const answer = await call('POST', '/wallets', { rawBody: '{"playerId":' });
+
     equal(answer.status, 400, 'status');
     equal(answer.body['code'], 'INVALID_REQUEST', 'código');
   });
@@ -495,6 +551,7 @@ async function walletScenarios(): Promise<void> {
     async () => {
       const wallet = await openWallet('42.00');
       const found = await call('GET', `/wallets/${wallet.id}`);
+
       equal(found.status, 200, 'existente');
       equal(
         found.body,
@@ -506,10 +563,14 @@ async function walletScenarios(): Promise<void> {
         },
         'corpo',
       );
+
       const missing = await call('GET', `/wallets/${crypto.randomUUID()}`);
+
       equal(missing.status, 404, 'inexistente');
       equal(missing.body['code'], 'WALLET_NOT_FOUND', 'código');
+
       const invalid = await call('GET', '/wallets/abc');
+
       equal(invalid.status, 400, 'id inválido');
     },
   );
@@ -526,12 +587,15 @@ async function submissionScenarios(): Promise<void> {
         externalTransactionId: unique('bet'),
       };
       const first = await submit(wallet, operation);
+
       equal(first.status, 200, 'status');
       equal(first.body['status'], 'PROCESSED', 'estado');
       equal(first.body['balance'], money('975.00'), 'saldo');
       equal(first.body['idempotentReplay'], false, 'não é replay');
+
       for (const port of instancePorts) {
         const replay = await submit(wallet, operation, port);
+
         equal(replay.status, 200, `replay na porta ${String(port)}`);
         equal(
           replay.body,
@@ -539,6 +603,7 @@ async function submissionScenarios(): Promise<void> {
           'mesma resposta',
         );
       }
+
       equal(
         await ledgerCounts(wallet.id),
         { debits: 1, credits: 1 },
@@ -556,9 +621,12 @@ async function submissionScenarios(): Promise<void> {
         amount: '30.00',
         externalTransactionId: unique('bet'),
       };
+
       await submit(wallet, bet);
       await submit(wallet, { kind: 'WIN', amount: '50.00' });
+
       const replay = await submit(wallet, bet);
+
       equal(replay.body['balance'], money('70.00'), 'saldo do replay');
       equal(await balanceOf(wallet), '120.00', 'saldo atual');
     },
@@ -569,16 +637,19 @@ async function submissionScenarios(): Promise<void> {
     async () => {
       const wallet = await openWallet('100.00');
       const externalTransactionId = unique('bet');
+
       await submit(wallet, {
         kind: 'BET',
         amount: '10.00',
         externalTransactionId,
       });
+
       const conflict = await submit(wallet, {
         kind: 'BET',
         amount: '11.00',
         externalTransactionId,
       });
+
       equal(conflict.status, 409, 'status');
       equal(conflict.body['code'], 'IDEMPOTENCY_KEY_CONFLICT', 'código');
       equal(await balanceOf(wallet), '90.00', 'saldo');
@@ -590,11 +661,13 @@ async function submissionScenarios(): Promise<void> {
     async () => {
       const wallet = await openWallet('100.00');
       const externalTransactionId = unique('bet');
+
       await submit(wallet, {
         kind: 'BET',
         amount: '10.00',
         externalTransactionId,
       });
+
       const outboxBefore = await countRows('outbox_messages');
       const conflict = await submit(wallet, {
         kind: 'BET',
@@ -602,6 +675,7 @@ async function submissionScenarios(): Promise<void> {
         externalTransactionId,
         idempotencyKey: unique('another-key'),
       });
+
       equal(conflict.status, 409, 'status');
       equal(conflict.body['code'], 'EXTERNAL_TRANSACTION_CONFLICT', 'código');
       equal(
@@ -632,6 +706,7 @@ async function submissionScenarios(): Promise<void> {
         idempotencyKey: key,
         providerId: 'provider-b',
       });
+
       equal(first.status, 200, 'provider-a');
       equal(other.status, 200, 'provider-b');
       equal(other.body['idempotentReplay'], false, 'provider-b não é replay');
@@ -646,6 +721,7 @@ async function submissionScenarios(): Promise<void> {
       const answer = await call('POST', '/wagering/transactions', {
         body: operationBody(wallet, { kind: 'BET', amount: '1.00' }),
       });
+
       equal(answer.status, 400, 'status');
       equal(answer.body['code'], 'IDEMPOTENCY_KEY_REQUIRED', 'código');
       equal(await balanceOf(wallet), '100.00', 'saldo');
@@ -662,11 +738,14 @@ async function submissionScenarios(): Promise<void> {
         externalTransactionId: unique('bet'),
       };
       const rejected = await submit(wallet, operation);
+
       equal(rejected.status, 422, 'status');
       equal(rejected.body['status'], 'REJECTED', 'estado');
       equal(rejected.body['failureCode'], 'INSUFFICIENT_FUNDS', 'código');
       equal(rejected.body['balance'], money('10.00'), 'saldo observado');
+
       const replay = await submit(wallet, operation);
+
       equal(replay.status, 422, 'status do replay');
       equal(replay.body['idempotentReplay'], true, 'replay');
       equal(
@@ -682,6 +761,7 @@ async function submissionScenarios(): Promise<void> {
     async () => {
       const wallet = await openWallet('10.00');
       const answer = await submit(wallet, { kind: 'BET', amount: '10.00' });
+
       equal(answer.status, 200, 'status');
       equal(answer.body['balance'], money('0.00'), 'saldo zero');
     },
@@ -697,14 +777,19 @@ async function submissionScenarios(): Promise<void> {
         amount: '50.00',
         reference: bet.externalTransactionId,
       });
+
       equal(win.status, 200, 'WIN com referência');
+
       const free = await submit(wallet, { kind: 'WIN', amount: '5.00' });
+
       equal(free.status, 200, 'WIN sem referência');
       equal(await balanceOf(wallet), '135.00', 'saldo');
+
       const stored = await call(
         'GET',
         `/wagering/transactions/${String(win.body['transactionId'])}`,
       );
+
       equal(
         stored.body['referenceTransactionId'],
         bet.body['transactionId'],
@@ -723,22 +808,27 @@ async function submissionScenarios(): Promise<void> {
         amount: '0.00',
         reference: bet.externalTransactionId,
       });
+
       equal(loss.status, 200, 'status');
       equal(loss.body['balance'], money('80.00'), 'saldo observado');
+
       const lossWithAmount = await submit(wallet, {
         kind: 'LOSS',
         amount: '20.00',
       });
+
       equal(lossWithAmount.status, 200, 'LOSS com valor');
       equal(
         await ledgerCounts(wallet.id),
         { debits: 1, credits: 1 },
         'nenhum lançamento do LOSS',
       );
+
       const events = await database.unsafe(
         'SELECT event_type FROM outbox_messages WHERE aggregate_id = $1',
         [String(loss.body['transactionId'])],
       );
+
       equal(
         events,
         [{ event_type: 'WagerTransactionProcessed' }],
@@ -757,24 +847,29 @@ async function submissionScenarios(): Promise<void> {
         amount: '25.00',
         reference: bet.externalTransactionId,
       });
+
       equal(refund.status, 200, 'REFUND');
       equal(refund.body['balance'], money('100.00'), 'saldo depois do REFUND');
+
       const secondRefund = await submit(wallet, {
         kind: 'REFUND',
         amount: '25.00',
         reference: bet.externalTransactionId,
       });
+
       equal(secondRefund.status, 422, 'segundo REFUND');
       equal(
         secondRefund.body['failureCode'],
         'ALREADY_REVERSED',
         'código do segundo REFUND',
       );
+
       const rollback = await submit(wallet, {
         kind: 'ROLLBACK',
         amount: '25.00',
         reference: bet.externalTransactionId,
       });
+
       equal(
         rollback.body['failureCode'],
         'ALREADY_REVERSED',
@@ -794,6 +889,7 @@ async function submissionScenarios(): Promise<void> {
     async () => {
       const wallet = await openWallet('100.00');
       const bet = await submit(wallet, { kind: 'BET', amount: '10.00' });
+
       equal(
         (
           await submit(wallet, {
@@ -805,7 +901,9 @@ async function submissionScenarios(): Promise<void> {
         money('100.00'),
         'ROLLBACK de BET',
       );
+
       const win = await submit(wallet, { kind: 'WIN', amount: '30.00' });
+
       equal(
         (
           await submit(wallet, {
@@ -817,12 +915,14 @@ async function submissionScenarios(): Promise<void> {
         money('100.00'),
         'ROLLBACK de WIN',
       );
+
       const secondBet = await submit(wallet, { kind: 'BET', amount: '20.00' });
       const refund = await submit(wallet, {
         kind: 'REFUND',
         amount: '20.00',
         reference: secondBet.externalTransactionId,
       });
+
       equal(
         (
           await submit(wallet, {
@@ -842,12 +942,15 @@ async function submissionScenarios(): Promise<void> {
     async () => {
       const wallet = await openWallet('0.00');
       const win = await submit(wallet, { kind: 'WIN', amount: '50.00' });
+
       await submit(wallet, { kind: 'BET', amount: '50.00' });
+
       const rollback = await submit(wallet, {
         kind: 'ROLLBACK',
         amount: '50.00',
         reference: win.externalTransactionId,
       });
+
       equal(rollback.status, 422, 'status');
       equal(rollback.body['failureCode'], 'REVERSAL_WOULD_OVERDRAW', 'código');
       equal(await balanceOf(wallet), '0.00', 'saldo nunca negativo');
@@ -933,11 +1036,14 @@ async function submissionScenarios(): Promise<void> {
           'REFERENCE_MISMATCH',
         ],
       ];
+
       for (const [description, operation, target, code] of cases) {
         const answer = await submit(target, operation);
+
         equal(answer.status, 422, `${description}: status`);
         equal(answer.body['failureCode'], code, `${description}: código`);
       }
+
       equal(
         await balanceOf(wallet),
         '100.00',
@@ -956,30 +1062,37 @@ async function submissionScenarios(): Promise<void> {
         amount: '10.00',
         reference: lateBet,
       });
+
       equal(refund.status, 202, 'status');
       equal(refund.body['status'], 'PENDING_REFERENCE', 'estado');
       equal(refund.body['balance'], null, 'sem saldo');
+
       const events = await database.unsafe(
         'SELECT event_type FROM outbox_messages WHERE aggregate_id = $1',
         [String(refund.body['transactionId'])],
       );
+
       equal(
         events,
         [{ event_type: 'WagerTransactionPendingReference' }],
         'evento',
       );
+
       const replay = await submit(wallet, {
         kind: 'REFUND',
         amount: '10.00',
         reference: lateBet,
         externalTransactionId: refund.externalTransactionId,
       });
+
       equal(replay.status, 202, 'replay ainda pendente');
+
       const bet = await submit(wallet, {
         kind: 'BET',
         amount: '10.00',
         externalTransactionId: lateBet,
       });
+
       equal(bet.status, 200, 'a BET chega depois');
       equal(
         await balanceOf(wallet),
@@ -998,6 +1111,7 @@ async function submissionScenarios(): Promise<void> {
         amount: '10.00',
         currency: 'USD',
       });
+
       equal(currency.status, 422, 'moeda: status');
       equal(currency.body['failureCode'], 'CURRENCY_MISMATCH', 'moeda: código');
       equal(
@@ -1005,11 +1119,13 @@ async function submissionScenarios(): Promise<void> {
         null,
         'moeda: não revela o saldo da wallet',
       );
+
       const owner = await submit(wallet, {
         kind: 'BET',
         amount: '10.00',
         playerId: unique('intruder'),
       });
+
       equal(owner.status, 422, 'dono: status');
       equal(owner.body['failureCode'], 'WALLET_OWNER_MISMATCH', 'dono: código');
       equal(owner.body['balance'], null, 'dono: não revela o saldo da wallet');
@@ -1030,6 +1146,7 @@ async function submissionScenarios(): Promise<void> {
         amount: '1.00',
         walletId: crypto.randomUUID(),
       });
+
       equal(answer.status, 404, 'status');
       equal(answer.body['code'], 'WALLET_NOT_FOUND', 'código');
       equal(
@@ -1086,6 +1203,7 @@ async function submissionScenarios(): Promise<void> {
       'INVALID_REQUEST',
     ],
   ];
+
   for (const [description, change, code] of invalidOperations) {
     await scenario(
       `submeter recusa ${description} com 400 ${code} e não grava nada`,
@@ -1097,13 +1215,16 @@ async function submissionScenarios(): Promise<void> {
           amount: '10.00',
           ...change,
         });
+
         if (change.rawMoney !== undefined) {
           body['money'] = change.rawMoney;
         }
+
         const answer = await call('POST', '/wagering/transactions', {
           body,
           headers: { 'idempotency-key': unique('key') },
         });
+
         equal(answer.status, 400, 'status');
         equal(answer.body['code'], code, 'código');
         equal(
@@ -1121,11 +1242,14 @@ async function submissionScenarios(): Promise<void> {
     async () => {
       const wallet = await openWallet('100.00');
       const missing = operationBody(wallet, { kind: 'BET', amount: '1.00' });
+
       delete missing['roundId'];
+
       const extra = {
         ...operationBody(wallet, { kind: 'BET', amount: '1.00' }),
         bonus: '1.00',
       };
+
       for (const [name, body] of [
         ['faltando', missing],
         ['a mais', extra],
@@ -1134,6 +1258,7 @@ async function submissionScenarios(): Promise<void> {
           body,
           headers: { 'idempotency-key': unique('key') },
         });
+
         equal(answer.status, 400, `campo ${name}`);
         equal(
           answer.body['code'],
@@ -1155,14 +1280,17 @@ async function queryScenarios(): Promise<void> {
         'GET',
         `/wagering/transactions/${String(bet.body['transactionId'])}`,
       );
+
       equal(byId.status, 200, 'por id');
       equal(byId.body['status'], 'PROCESSED', 'estado');
       equal(byId.body['money'], money('15.00'), 'valor');
       equal(byId.body['balance'], money('85.00'), 'saldo observado');
+
       const byProvider = await call(
         'GET',
         `/providers/provider-a/wagering/transactions/${bet.externalTransactionId}`,
       );
+
       equal(byProvider.status, 200, 'por provedor');
       equal(
         byProvider.body['id'],
@@ -1197,28 +1325,36 @@ async function queryScenarios(): Promise<void> {
     'ledger paginado: cursor opaco e estável, páginas reconstroem o saldo',
     async () => {
       const wallet = await openWallet('100.00');
+
       for (let index = 0; index < 6; index += 1) {
         await submit(wallet, {
           kind: index % 2 === 0 ? 'BET' : 'WIN',
           amount: '5.00',
         });
       }
+
       const seen: Json[] = [];
       let cursor: string | null = null;
       let pages = 0;
+
       do {
         const query: string =
           cursor === null ? '?limit=2' : `?limit=2&cursor=${cursor}`;
         const page = await call('GET', `/wallets/${wallet.id}/ledger${query}`);
+
         equal(page.status, 200, `página ${String(pages + 1)}`);
+
         const items = page.body['items'] as Json[];
+
         if (cursor !== null) {
           const again = await call(
             'GET',
             `/wallets/${wallet.id}/ledger${query}`,
           );
+
           equal(again.body, page.body, 'a mesma página volta igual');
         }
+
         seen.push(...items);
         cursor = page.body['nextCursor'] as string | null;
         pages += 1;
@@ -1229,13 +1365,17 @@ async function queryScenarios(): Promise<void> {
         [1, 2, 3, 4, 5, 6, 7],
         'versões em ordem, sem pular',
       );
+
       let balance = 0n;
+
       for (const entry of seen) {
         const cents = BigInt(
           String((entry['money'] as Json)['amount']).replace('.', ''),
         );
+
         balance += entry['direction'] === 'CREDIT' ? cents : -cents;
       }
+
       equal(balance.toString(), '10000', 'soma do ledger em centavos');
       equal(await balanceOf(wallet), '100.00', 'saldo da wallet');
     },
@@ -1249,8 +1389,10 @@ async function queryScenarios(): Promise<void> {
         'GET',
         `/wallets/${wallet.id}/ledger?cursor=inventado`,
       );
+
       equal(badCursor.status, 400, 'cursor');
       equal(badCursor.body['code'], 'INVALID_CURSOR', 'código do cursor');
+
       for (const limit of ['0', '101', 'dez', '1.5']) {
         equal(
           (await call('GET', `/wallets/${wallet.id}/ledger?limit=${limit}`))
@@ -1259,6 +1401,7 @@ async function queryScenarios(): Promise<void> {
           `limit ${limit}`,
         );
       }
+
       equal(
         (await call('GET', `/wallets/${crypto.randomUUID()}/ledger`)).status,
         404,
@@ -1278,6 +1421,7 @@ async function concurrencyScenarios(): Promise<void> {
           submit(wallet, { kind: 'BET', amount: '80.00' }, instancePorts[0]),
           submit(wallet, { kind: 'BET', amount: '80.00' }, instancePorts[1]),
         ]);
+
         equal(
           answers
             .map((answer) => String(answer.body['status']))
@@ -1285,9 +1429,11 @@ async function concurrencyScenarios(): Promise<void> {
           ['PROCESSED', 'REJECTED'],
           'estados',
         );
+
         const rejected = answers.find(
           (answer) => answer.body['status'] === 'REJECTED',
         );
+
         equal(rejected?.status, 422, 'status da rejeitada');
         equal(
           rejected?.body['failureCode'],
@@ -1300,6 +1446,7 @@ async function concurrencyScenarios(): Promise<void> {
           1,
           'exatamente um débito',
         );
+
         for (const answer of answers) {
           await submit(
             wallet,
@@ -1311,6 +1458,7 @@ async function concurrencyScenarios(): Promise<void> {
             instancePorts[2],
           );
         }
+
         equal(
           (await ledgerCounts(wallet.id)).debits,
           1,
@@ -1333,6 +1481,7 @@ async function concurrencyScenarios(): Promise<void> {
       const answers = await Promise.all(
         Array.from({ length: 50 }, () => submit(wallet, operation)),
       );
+
       equal(
         new Set(answers.map((answer) => answer.body['transactionId'])).size,
         1,
@@ -1362,6 +1511,7 @@ async function concurrencyScenarios(): Promise<void> {
           submit(wallet, { kind: 'BET', amount: '10.00' }),
         ),
       );
+
       equal(
         answers.filter((answer) => answer.status === 200).length,
         10,
@@ -1384,6 +1534,7 @@ async function concurrencyScenarios(): Promise<void> {
       const wallets = await Promise.all(
         Array.from({ length: 20 }, () => openWallet('50.00')),
       );
+
       await Promise.all(
         wallets.flatMap((wallet) =>
           Array.from({ length: 5 }, () =>
@@ -1391,6 +1542,7 @@ async function concurrencyScenarios(): Promise<void> {
           ),
         ),
       );
+
       for (const wallet of wallets) {
         equal(await balanceOf(wallet), '35.00', `saldo da wallet ${wallet.id}`);
       }
@@ -1406,6 +1558,7 @@ async function concurrencyScenarios(): Promise<void> {
           submit(wallet, { kind: 'BET', amount: '10.00' }),
         ),
       );
+
       await Promise.all([
         ...bets.slice(0, 5).map((bet) =>
           submit(wallet, {
@@ -1447,6 +1600,7 @@ async function concurrencyScenarios(): Promise<void> {
           ),
         ),
       );
+
       equal(
         answers.filter((answer) => answer.status === 200).length,
         1,
@@ -1472,13 +1626,16 @@ async function persistenceScenarios(): Promise<void> {
     externalTransactionId: unique('bet'),
   };
   const original = await submit(wallet, operation);
+
   await scenario(
     'idempotência no banco: depois de reiniciar as três instâncias, o replay devolve a mesma resposta',
     async () => {
       await stopInstances();
       await startInstances();
+
       for (const port of instancePorts) {
         const replay = await submit(wallet, operation, port);
+
         equal(replay.status, 200, `replay na porta ${String(port)}`);
         equal(
           replay.body,
@@ -1486,6 +1643,7 @@ async function persistenceScenarios(): Promise<void> {
           'mesma resposta',
         );
       }
+
       equal(await balanceOf(wallet), '67.00', 'saldo depois do reinício');
       equal((await ledgerCounts(wallet.id)).debits, 1, 'nenhum débito novo');
     },
@@ -1499,37 +1657,46 @@ async function infrastructureFailureScenarios(): Promise<void> {
       const broken = startInstance(brokenInstancePort, {
         POSTGRES_PORT: unreachableDatabasePort,
       });
+
       try {
         await waitUntilReady(brokenInstancePort, 503);
+
         const ready = await call(
           'GET',
           '/health/ready',
           {},
           brokenInstancePort,
         );
+
         equal(ready.status, 503, 'ready');
+
         const wallet = { id: crypto.randomUUID(), playerId: 'player' };
         const answer = await submit(
           wallet,
           { kind: 'BET', amount: '1.00' },
           brokenInstancePort,
         );
+
         equal(answer.status, 503, 'submissão');
         equal(answer.body['code'], 'TEMPORARILY_UNAVAILABLE', 'código');
         equal(answer.headers.get('retry-after'), '1', 'Retry-After');
+
         const query = await call(
           'GET',
           `/wallets/${wallet.id}`,
           {},
           brokenInstancePort,
         );
+
         equal(query.status, 503, 'consulta');
+
         for (const path of [
           `/wallets/${wallet.id}/ledger`,
           `/wagering/transactions/${crypto.randomUUID()}`,
           '/providers/provider-a/wagering/transactions/transaction-1',
         ]) {
           const answer503 = await call('GET', path, {}, brokenInstancePort);
+
           equal(answer503.status, 503, `GET ${path}`);
           equal(
             answer503.headers.get('retry-after'),
@@ -1537,7 +1704,9 @@ async function infrastructureFailureScenarios(): Promise<void> {
             `Retry-After de ${path}`,
           );
         }
+
         const readyBody = ready.body['dependencies'] as Json[];
+
         equal(
           readyBody.find(
             (dependency) => dependency['dependency'] === 'postgres',
@@ -1545,23 +1714,27 @@ async function infrastructureFailureScenarios(): Promise<void> {
           'down',
           'o ready diz que o postgres caiu',
         );
+
         const invalidOnBroken = await call(
           'GET',
           '/wallets/abc',
           {},
           brokenInstancePort,
         );
+
         equal(
           invalidOnBroken.status,
           400,
           'pedido inválido continua 400 mesmo sem banco',
         );
+
         const opening = await call(
           'POST',
           '/wallets',
           { body: { playerId: 'p', initialBalance: money('1.00') } },
           brokenInstancePort,
         );
+
         equal(opening.status, 503, 'abertura');
       } finally {
         broken.kill('SIGTERM');
@@ -1582,9 +1755,11 @@ async function databaseInvariantScenarios(): Promise<void> {
       HAVING wallet.balance <> COALESCE(SUM(CASE entry.direction WHEN 'CREDIT' THEN entry.amount ELSE -entry.amount END), 0)
     `);
       equal(broken.length, 0, 'wallets com saldo diferente do ledger');
+
       const [summary] = (await database.unsafe(
         'SELECT count(*)::int AS wallets FROM wallets',
       )) as { wallets: number }[];
+
       check((summary?.wallets ?? 0) > 50, 'muitas wallets conferidas');
     },
   );
@@ -1598,6 +1773,7 @@ async function databaseInvariantScenarios(): Promise<void> {
         0,
         'saldos negativos',
       );
+
       const gaps = await database.unsafe(`
       SELECT wallet.id FROM wallets wallet
       JOIN wallet_ledger_entries entry ON entry.wallet_id = wallet.id
@@ -1627,6 +1803,7 @@ async function databaseInvariantScenarios(): Promise<void> {
       WHERE kind IN ('REFUND', 'ROLLBACK') AND status = 'PROCESSED'
       GROUP BY reference_transaction_id HAVING count(*) > 1
     `);
+
     equal(twice.length, 0, 'referências revertidas mais de uma vez');
   });
 
@@ -1645,6 +1822,7 @@ async function databaseInvariantScenarios(): Promise<void> {
         (SELECT count(*) FROM outbox_messages WHERE event_type = 'WalletBalanceChanged')::int AS balance_events
     `)) as Record<string, number>[];
       const row = counts[0] ?? {};
+
       equal(row['processed_events'], row['processed'], 'eventos de processada');
       equal(row['rejected_events'], row['rejected'], 'eventos de rejeitada');
       equal(row['pending_events'], row['pending'], 'eventos de pendente');
@@ -1653,6 +1831,7 @@ async function databaseInvariantScenarios(): Promise<void> {
         row['entries'],
         'um WalletBalanceChanged por lançamento',
       );
+
       const orphans = await database.unsafe(`
       SELECT id FROM outbox_messages message
       WHERE NOT EXISTS (SELECT 1 FROM wager_transactions WHERE id = message.aggregate_id)
@@ -1685,6 +1864,7 @@ async function databaseInvariantScenarios(): Promise<void> {
         numeric_precision: number;
         numeric_scale: number;
       }[];
+
       equal(columns.length, 6, 'colunas de dinheiro');
       check(
         columns.every(
@@ -1704,24 +1884,30 @@ async function databaseInvariantScenarios(): Promise<void> {
       const [entry] = (await database.unsafe(
         'SELECT id FROM wallet_ledger_entries LIMIT 1',
       )) as { id: string }[];
+
       for (const statement of [
         'UPDATE wallet_ledger_entries SET amount = amount + 1 WHERE id = $1',
         'DELETE FROM wallet_ledger_entries WHERE id = $1',
       ]) {
         let refused = false;
+
         try {
           await database.unsafe(statement, [entry?.id]);
         } catch {
           refused = true;
         }
+
         check(refused, `o banco recusou: ${statement}`);
       }
+
       let truncateRefused = false;
+
       try {
         await database.unsafe('TRUNCATE wallet_ledger_entries CASCADE');
       } catch {
         truncateRefused = true;
       }
+
       check(truncateRefused, 'o banco recusou o TRUNCATE');
     },
   );
@@ -1737,6 +1923,7 @@ async function edgeCaseScenarios(): Promise<void> {
         await countRows('outbox_messages'),
       ];
       const answer = await submit(wallet, { kind: 'WIN', amount: '0.01' });
+
       equal(answer.status, 422, 'status');
       equal(answer.body['code'], 'AMOUNT_OUT_OF_RANGE', 'código');
       equal(
@@ -1748,10 +1935,12 @@ async function edgeCaseScenarios(): Promise<void> {
         'nada gravado',
       );
       equal(await balanceOf(wallet), '999999999999999999.99', 'saldo');
+
       const bet = await submit(wallet, {
         kind: 'BET',
         amount: '999999999999999999.99',
       });
+
       equal(
         bet.body['balance'],
         money('0.00'),
@@ -1764,15 +1953,18 @@ async function edgeCaseScenarios(): Promise<void> {
     'WIN, LOSS e ROLLBACK que chegam antes da referência ficam PENDING_REFERENCE',
     async () => {
       const wallet = await openWallet('100.00');
+
       for (const kind of ['WIN', 'LOSS', 'ROLLBACK']) {
         const answer = await submit(wallet, {
           kind,
           amount: '10.00',
           reference: unique('missing'),
         });
+
         equal(answer.status, 202, `${kind}: status`);
         equal(answer.body['status'], 'PENDING_REFERENCE', `${kind}: estado`);
       }
+
       equal(await balanceOf(wallet), '100.00', 'saldo');
       equal(
         await ledgerCounts(wallet.id),
@@ -1796,6 +1988,7 @@ async function edgeCaseScenarios(): Promise<void> {
         amount: '10.00',
         reference: refund.externalTransactionId,
       });
+
       equal(rollback.status, 202, 'status');
       equal(rollback.body['status'], 'PENDING_REFERENCE', 'estado');
     },
@@ -1812,6 +2005,7 @@ async function edgeCaseScenarios(): Promise<void> {
         reference: bet.externalTransactionId,
         providerId: 'provider-b',
       });
+
       equal(refund.status, 202, 'fica esperando');
       equal(await balanceOf(wallet), '90.00', 'nada foi estornado');
     },
@@ -1848,9 +2042,11 @@ async function edgeCaseScenarios(): Promise<void> {
           externalTransactionId: unique('currency'),
         },
       ];
+
       for (const operation of operations) {
         const first = await submit(wallet, operation);
         const replay = await submit(wallet, operation);
+
         equal(
           replay.status,
           first.status,
@@ -1862,6 +2058,7 @@ async function edgeCaseScenarios(): Promise<void> {
           `${operation.kind}: corpo do replay`,
         );
       }
+
       equal(
         await balanceOf(wallet),
         '40.00',
@@ -1889,12 +2086,15 @@ async function edgeCaseScenarios(): Promise<void> {
       const original = answers.filter(
         (answer) => answer.body['idempotentReplay'] === false,
       );
+
       equal(original.length, 1, 'uma processa');
+
       const winnerAmount = original[0]?.body['balance'] as Json | undefined;
       const replays = answers.filter(
         (answer) => answer.body['idempotentReplay'] === true,
       );
       const conflicts = answers.filter((answer) => answer.status === 409);
+
       equal(
         replays.length + conflicts.length,
         19,
@@ -1911,6 +2111,7 @@ async function edgeCaseScenarios(): Promise<void> {
     'valores são normalizados para duas casas, e zeros à esquerda são aceitos',
     async () => {
       const wallet = await openWallet('100');
+
       equal(await balanceOf(wallet), '100.00', 'saldo inicial normalizado');
       equal(
         (await submit(wallet, { kind: 'BET', amount: '25' })).body['balance'],
@@ -1936,6 +2137,7 @@ async function edgeCaseScenarios(): Promise<void> {
     'valores com espaço, vírgula, sinal de mais ou separador de milhar são recusados',
     async () => {
       const wallet = await openWallet('100.00');
+
       for (const amount of [
         ' 25.00',
         '25.00 ',
@@ -1948,6 +2150,7 @@ async function edgeCaseScenarios(): Promise<void> {
         '25.',
       ]) {
         const answer = await submit(wallet, { kind: 'BET', amount });
+
         equal(answer.status, 400, `valor "${amount}"`);
         equal(
           answer.body['code'],
@@ -1955,6 +2158,7 @@ async function edgeCaseScenarios(): Promise<void> {
           `código do valor "${amount}"`,
         );
       }
+
       equal(await balanceOf(wallet), '100.00', 'saldo');
     },
   );
@@ -1968,9 +2172,12 @@ async function edgeCaseScenarios(): Promise<void> {
         amount: '4.00',
         currency: 'USD',
       });
+
       equal(usd.status, 200, 'aposta em USD');
       equal(usd.body['balance'], money('6.00', 'USD'), 'saldo em USD');
+
       const brl = await submit(wallet, { kind: 'BET', amount: '4.00' });
+
       equal(brl.body['failureCode'], 'CURRENCY_MISMATCH', 'aposta em BRL');
     },
   );
@@ -1980,6 +2187,7 @@ async function edgeCaseScenarios(): Promise<void> {
     async () => {
       const wallet = await openWallet('0.00');
       const answer = await submit(wallet, { kind: 'BET', amount: '0.01' });
+
       equal(answer.body['failureCode'], 'INSUFFICIENT_FUNDS', 'código');
     },
   );
@@ -1990,6 +2198,7 @@ async function edgeCaseScenarios(): Promise<void> {
       const wallet = await openWallet('100.00');
       const limit = 'a'.repeat(255);
       const tooLong = 'a'.repeat(256);
+
       equal(
         (
           await submit(wallet, {
@@ -2025,11 +2234,13 @@ async function edgeCaseScenarios(): Promise<void> {
         200,
         'key de 255',
       );
+
       const longKey = await submit(wallet, {
         kind: 'BET',
         amount: '1.00',
         idempotencyKey: 'k'.repeat(256),
       });
+
       equal(longKey.status, 400, 'key de 256');
       equal(
         longKey.body['code'],
@@ -2047,15 +2258,19 @@ async function edgeCaseScenarios(): Promise<void> {
         400,
         'providerId de 256',
       );
+
       const blankKey = await submit(wallet, {
         kind: 'BET',
         amount: '1.00',
         idempotencyKey: '   ',
       });
+
       equal(blankKey.body['code'], 'IDEMPOTENCY_KEY_REQUIRED', 'key em branco');
+
       const longPlayer = await call('POST', '/wallets', {
         body: { playerId: tooLong, initialBalance: money('1.00') },
       });
+
       equal(longPlayer.status, 400, 'playerId de 256 na abertura');
       equal(
         (
@@ -2088,11 +2303,14 @@ async function edgeCaseScenarios(): Promise<void> {
         ['null', { rawBody: 'null', headers: key }],
         ['número', { rawBody: '42', headers: key }],
       ];
+
       for (const [description, options] of cases) {
         const answer = await call('POST', '/wagering/transactions', options);
+
         equal(answer.status, 400, `${description}: status`);
         equal(answer.body['code'], 'INVALID_REQUEST', `${description}: código`);
       }
+
       equal(await balanceOf(wallet), '100.00', 'saldo');
     },
   );
@@ -2101,6 +2319,7 @@ async function edgeCaseScenarios(): Promise<void> {
     'método que a rota não aceita responde 404 ROUTE_NOT_FOUND',
     async () => {
       const wallet = await openWallet('1.00');
+
       for (const [method, path] of [
         ['DELETE', `/wallets/${wallet.id}`],
         ['PUT', `/wallets/${wallet.id}`],
@@ -2109,9 +2328,11 @@ async function edgeCaseScenarios(): Promise<void> {
         ['DELETE', `/wallets/${wallet.id}/ledger`],
       ] as const) {
         const answer = await call(method, path);
+
         equal(answer.status, 404, `${method} ${path}`);
         equal(answer.body['code'], 'ROUTE_NOT_FOUND', `código de ${method}`);
       }
+
       equal(await balanceOf(wallet), '1.00', 'a wallet continua lá');
     },
   );
@@ -2122,19 +2343,24 @@ async function edgeCaseScenarios(): Promise<void> {
       const empty = await call('GET', '/health/live', {
         headers: { 'x-correlation-id': '' },
       });
+
       check(
         (empty.headers.get('x-correlation-id') ?? '').length > 0,
         'vazio vira um gerado',
       );
+
       const long = 'c'.repeat(129);
       const tooLong = await call('GET', '/health/live', {
         headers: { 'x-correlation-id': long },
       });
+
       check(
         tooLong.headers.get('x-correlation-id') !== long,
         'longo demais é trocado',
       );
+
       const exact = 'c'.repeat(128);
+
       equal(
         (
           await call('GET', '/health/live', {
@@ -2144,9 +2370,11 @@ async function edgeCaseScenarios(): Promise<void> {
         exact,
         '128 caracteres passam',
       );
+
       const onError = await call('GET', '/wallets/abc', {
         headers: { 'x-correlation-id': 'erro-1' },
       });
+
       equal(
         onError.headers.get('x-correlation-id'),
         'erro-1',
@@ -2172,6 +2400,7 @@ async function edgeCaseScenarios(): Promise<void> {
        WHERE aggregate_id = $1::uuid OR (aggregate_id = $2::uuid AND payload -> 'data' ->> 'transactionId' = $1::text)`,
         [String(answer.body['transactionId']), wallet.id],
       )) as { correlation: string }[];
+
       equal(
         events.map((event) => event.correlation),
         ['aposta-42', 'aposta-42'],
@@ -2185,31 +2414,42 @@ async function edgeCaseScenarios(): Promise<void> {
     async () => {
       const empty = await openWallet('0.00');
       const emptyPage = await call('GET', `/wallets/${empty.id}/ledger`);
+
       equal(
         emptyPage.body,
         { items: [], nextCursor: null },
         'wallet sem movimento',
       );
+
       const wallet = await openWallet('1000.00');
+
       await Promise.all(
         Array.from({ length: 119 }, () =>
           submit(wallet, { kind: 'BET', amount: '1.00' }),
         ),
       );
+
       const firstPage = await call('GET', `/wallets/${wallet.id}/ledger`);
+
       equal((firstPage.body['items'] as Json[]).length, 50, 'página padrão');
+
       const maximum = await call(
         'GET',
         `/wallets/${wallet.id}/ledger?limit=100`,
       );
+
       equal((maximum.body['items'] as Json[]).length, 100, 'página máxima');
+
       const rest = await call(
         'GET',
         `/wallets/${wallet.id}/ledger?limit=100&cursor=${String(maximum.body['nextCursor'])}`,
       );
+
       equal((rest.body['items'] as Json[]).length, 20, 'o que sobrou');
       equal(rest.body['nextCursor'], null, 'última página');
+
       const lastEntry = (rest.body['items'] as Json[]).at(-1);
+
       equal(
         lastEntry?.['balanceAfter'],
         money('881.00'),
@@ -2226,6 +2466,7 @@ async function edgeCaseScenarios(): Promise<void> {
       const bet = await submit(wallet, { kind: 'BET', amount: '7.00' });
       const page = await call('GET', `/wallets/${wallet.id}/ledger`);
       const items = page.body['items'] as Json[];
+
       equal(
         items.map((entry) => entry['direction']),
         ['CREDIT', 'DEBIT'],
@@ -2236,16 +2477,20 @@ async function edgeCaseScenarios(): Promise<void> {
         bet.body['transactionId'],
         'o débito é da aposta',
       );
+
       const opening = await call(
         'GET',
         `/wagering/transactions/${String(items[0]?.['transactionId'])}`,
       );
+
       equal(opening.body['kind'], 'OPENING', 'o crédito é da abertura');
       equal(opening.body['providerId'], 'internal', 'provedor interno');
+
       const byProvider = await call(
         'GET',
         `/providers/internal/wagering/transactions/opening:${wallet.id}`,
       );
+
       equal(
         byProvider.body['id'],
         opening.body['id'],
@@ -2263,6 +2508,7 @@ async function edgeCaseScenarios(): Promise<void> {
         'GET',
         `/wagering/transactions/${String(rejected.body['transactionId'])}`,
       );
+
       equal(stored.body['status'], 'REJECTED', 'estado');
       equal(stored.body['failureCode'], 'INSUFFICIENT_FUNDS', 'código');
       equal(stored.body['balance'], money('5.00'), 'saldo observado');
@@ -2299,16 +2545,19 @@ async function idempotencyDetailScenarios(): Promise<void> {
         body: reordered,
         headers,
       });
+
       equal(replay.status, 200, 'status');
       equal(
         replay.body,
         { ...first.body, idempotentReplay: true },
         'mesma resposta',
       );
+
       const otherCorrelation = await call('POST', '/wagering/transactions', {
         body,
         headers: { ...headers, 'x-correlation-id': 'outro-pedido' },
       });
+
       equal(
         otherCorrelation.body['idempotentReplay'],
         true,
@@ -2332,7 +2581,9 @@ async function idempotencyDetailScenarios(): Promise<void> {
         amount: '5.00',
         externalTransactionId,
       });
+
       await call('POST', '/wagering/transactions', { body, headers });
+
       const changes: [string, Json][] = [
         [
           'wallet',
@@ -2344,11 +2595,13 @@ async function idempotencyDetailScenarios(): Promise<void> {
         ['referência', { referenceExternalTransactionId: 'bet-1' }],
         ['moeda', { money: money('5.00', 'USD') }],
       ];
+
       for (const [description, change] of changes) {
         const answer = await call('POST', '/wagering/transactions', {
           body: { ...body, ...change },
           headers,
         });
+
         equal(answer.status, 409, `${description}: status`);
         equal(
           answer.body['code'],
@@ -2356,6 +2609,7 @@ async function idempotencyDetailScenarios(): Promise<void> {
           `${description}: código`,
         );
       }
+
       equal(await balanceOf(wallet), '105.00', 'só o primeiro creditou');
       equal(await balanceOf(otherWallet), '100.00', 'a outra wallet não mudou');
     },
@@ -2373,6 +2627,7 @@ async function idempotencyDetailScenarios(): Promise<void> {
       const answers = await Promise.all(
         Array.from({ length: 20 }, () => submit(wallet, operation)),
       );
+
       check(
         answers.every((answer) => answer.status === 422),
         'todas 422',
@@ -2382,10 +2637,12 @@ async function idempotencyDetailScenarios(): Promise<void> {
         1,
         'uma transação',
       );
+
       const rows = await database.unsafe(
         'SELECT 1 FROM wager_transactions WHERE external_transaction_id = $1',
         [operation.externalTransactionId],
       );
+
       equal(rows.length, 1, 'gravada uma vez');
     },
   );
@@ -2478,8 +2735,10 @@ async function referenceKindScenarios(): Promise<void> {
         ],
       ];
       const balanceBefore = await balanceOf(wallet);
+
       for (const [description, operation] of cases) {
         const answer = await submit(wallet, operation);
+
         equal(answer.status, 422, `${description}: status`);
         equal(
           answer.body['failureCode'],
@@ -2487,6 +2746,7 @@ async function referenceKindScenarios(): Promise<void> {
           `${description}: código`,
         );
       }
+
       equal(await balanceOf(wallet), balanceBefore, 'nada mudou');
     },
   );
@@ -2502,28 +2762,33 @@ async function referenceKindScenarios(): Promise<void> {
         amount: '29.99',
         reference: win.externalTransactionId,
       });
+
       equal(
         rollback.body['failureCode'],
         'AMOUNT_MISMATCH',
         'ROLLBACK com valor diferente',
       );
+
       const otherRound = await submit(wallet, {
         kind: 'WIN',
         amount: '30.00',
         reference: bet.externalTransactionId,
         roundId: 'round-9',
       });
+
       equal(
         otherRound.body['failureCode'],
         'REFERENCE_MISMATCH',
         'WIN de outra rodada',
       );
+
       const lossOtherRound = await submit(wallet, {
         kind: 'LOSS',
         amount: '0.00',
         reference: bet.externalTransactionId,
         roundId: 'round-9',
       });
+
       equal(
         lossOtherRound.body['failureCode'],
         'REFERENCE_MISMATCH',
@@ -2541,6 +2806,7 @@ async function referenceKindScenarios(): Promise<void> {
         amount: '100.00',
         reference: `opening:${wallet.id}`,
       });
+
       equal(
         rollback.status,
         202,
@@ -2575,6 +2841,7 @@ async function referenceKindScenarios(): Promise<void> {
           instancePorts[1],
         ),
       ]);
+
       equal(
         answers.filter((answer) => answer.status === 200).length,
         1,
@@ -2598,11 +2865,16 @@ async function ledgerDetailScenarios(): Promise<void> {
     async () => {
       const wallet = await openWallet('0.00');
       const win = await submit(wallet, { kind: 'WIN', amount: '10.00' });
+
       equal(win.status, 200, 'WIN');
+
       const found = await call('GET', `/wallets/${wallet.id}`);
+
       equal(found.body['version'], 2, 'versão da wallet');
+
       const page = await call('GET', `/wallets/${wallet.id}/ledger`);
       const items = page.body['items'] as Json[];
+
       equal(
         items.map((entry) => entry['walletVersion']),
         [2],
@@ -2621,6 +2893,7 @@ async function ledgerDetailScenarios(): Promise<void> {
 
   await scenario('a versão sobe só quando o saldo muda', async () => {
     const wallet = await openWallet('100.00');
+
     await submit(wallet, { kind: 'LOSS', amount: '0.00' });
     await submit(wallet, { kind: 'BET', amount: '999.00' });
     await submit(wallet, {
@@ -2646,26 +2919,35 @@ async function ledgerDetailScenarios(): Promise<void> {
     'o cursor continua válido quando entram movimentos novos, e as páginas antigas não mudam',
     async () => {
       const wallet = await openWallet('100.00');
+
       await submit(wallet, { kind: 'BET', amount: '1.00' });
+
       const first = await call('GET', `/wallets/${wallet.id}/ledger?limit=2`);
+
       equal(first.body['nextCursor'], null, 'por enquanto é a última página');
+
       const end = await call('GET', `/wallets/${wallet.id}/ledger?limit=1`);
       const cursor = String(end.body['nextCursor']);
+
       await submit(wallet, { kind: 'BET', amount: '1.00' });
       await submit(wallet, { kind: 'BET', amount: '1.00' });
+
       const firstAgain = await call(
         'GET',
         `/wallets/${wallet.id}/ledger?limit=1`,
       );
+
       equal(
         firstAgain.body['items'],
         end.body['items'],
         'a primeira página não mudou',
       );
+
       const next = await call(
         'GET',
         `/wallets/${wallet.id}/ledger?limit=10&cursor=${cursor}`,
       );
+
       equal(
         (next.body['items'] as Json[]).map((entry) => entry['walletVersion']),
         [2, 3, 4],
@@ -2684,21 +2966,27 @@ async function ledgerDetailScenarios(): Promise<void> {
         ),
       );
       const reads: Json[][] = [];
+
       for (let attempt = 0; attempt < 10; attempt += 1) {
         const page = await call(
           'GET',
           `/wallets/${wallet.id}/ledger?limit=100`,
         );
+
         reads.push(page.body['items'] as Json[]);
       }
+
       await writes;
+
       for (const items of reads) {
         const versions = items.map((entry) => Number(entry['walletVersion']));
+
         equal(
           versions,
           versions.map((_version, index) => index + 1),
           'versões sem buraco',
         );
+
         for (let index = 1; index < items.length; index += 1) {
           equal(
             items[index]?.['balanceBefore'],
@@ -2724,6 +3012,7 @@ async function httpDetailScenarios(): Promise<void> {
         body,
         headers: { 'idempotency-key': unique('key') },
       });
+
       equal(answer.status, 413, 'status');
       equal(answer.body['code'], 'PAYLOAD_TOO_LARGE', 'código');
     },
@@ -2734,12 +3023,15 @@ async function httpDetailScenarios(): Promise<void> {
     async () => {
       for (const port of instancePorts) {
         const page = await fetch(`http://localhost:${String(port)}/docs`);
+
         equal(page.status, 200, `página na porta ${String(port)}`);
         check(
           (await page.text()).includes('swagger-ui'),
           'é a página do Swagger',
         );
+
         const specification = await call('GET', '/docs-json', {}, port);
+
         check(
           Object.keys(specification.body['paths'] as Json).includes(
             '/wagering/transactions',
@@ -2755,6 +3047,7 @@ async function httpDetailScenarios(): Promise<void> {
       const response = await fetch(
         `http://localhost:${String(instancePort())}${path}`,
       );
+
       check(
         (response.headers.get('content-type') ?? '').startsWith(
           'application/json',
@@ -2772,7 +3065,9 @@ async function httpDetailScenarios(): Promise<void> {
       const opened = await call('POST', '/wallets', {
         body: { playerId, initialBalance: money('10.00') },
       });
+
       equal(opened.body['playerId'], playerId, 'jogador');
+
       const wallet = { id: String(opened.body['id']), playerId };
       const externalTransactionId = `aposta/ü#${crypto.randomUUID()}`;
       const bet = await submit(wallet, {
@@ -2780,11 +3075,14 @@ async function httpDetailScenarios(): Promise<void> {
         amount: '1.00',
         externalTransactionId,
       });
+
       equal(bet.status, 200, 'aposta');
+
       const found = await call(
         'GET',
         `/providers/provider-a/wagering/transactions/${encodeURIComponent(externalTransactionId)}`,
       );
+
       equal(
         found.body['externalTransactionId'],
         externalTransactionId,
@@ -2811,25 +3109,33 @@ async function crashScenarios(): Promise<void> {
           'SELECT count(*)::int AS total FROM wager_transactions WHERE wallet_id = $1 AND kind = $2',
           [wallet.id, 'BET'],
         )) as { total: number }[];
+
         return stored?.total ?? 0;
       };
       const inFlight = Promise.allSettled(
         operations.map((operation) => submit(wallet, operation, victimPort)),
       );
+
       for (let attempt = 0; attempt < 2_000; attempt += 1) {
         if ((await countCommitted()) >= 20) {
           break;
         }
+
         await Bun.sleep(2);
       }
+
       instances[0]?.kill('SIGKILL');
+
       const inFlightResults = await inFlight;
+
       await instances[0]?.exited;
       check(
         inFlightResults.some((result) => result.status === 'rejected'),
         'a instância morreu com pedidos ainda em andamento',
       );
+
       const committed = await countCommitted();
+
       check(
         committed > 0 && committed < total,
         `a queda aconteceu no meio: ${String(committed)} de ${String(total)} confirmadas`,
@@ -2844,9 +3150,11 @@ async function crashScenarios(): Promise<void> {
       );
       instances[0] = startInstance(victimPort);
       await waitUntilReady(victimPort);
+
       const retries = await Promise.all(
         operations.map((operation) => submit(wallet, operation)),
       );
+
       check(
         retries.every((answer) => answer.status === 200),
         'todas processadas no reenvio',
@@ -2874,14 +3182,17 @@ async function crashScenarios(): Promise<void> {
         stdout: 'ignore',
         stderr: 'ignore',
       });
+
       try {
         await stop.exited;
+
         for (const port of instancePorts) {
           const answer = await submit(
             wallet,
             { kind: 'BET', amount: '1.00' },
             port,
           );
+
           equal(
             answer.status,
             503,
@@ -2904,9 +3215,12 @@ async function crashScenarios(): Promise<void> {
           stdout: 'ignore',
           stderr: 'ignore',
         });
+
         await start.exited;
       }
+
       await Promise.all(instancePorts.map((port) => waitUntilReady(port)));
+
       for (let attempt = 0; attempt < 50; attempt += 1) {
         try {
           await database.unsafe('SELECT 1');
@@ -2915,18 +3229,21 @@ async function crashScenarios(): Promise<void> {
           await Bun.sleep(200);
         }
       }
+
       for (const port of instancePorts) {
         const answer = await submit(
           wallet,
           { kind: 'BET', amount: '1.00' },
           port,
         );
+
         equal(
           answer.status,
           200,
           `aposta na porta ${String(port)} depois da volta`,
         );
       }
+
       equal(
         await balanceOf(wallet),
         '97.00',
@@ -2937,12 +3254,819 @@ async function crashScenarios(): Promise<void> {
   );
 }
 
+function startWorker(): Subprocess {
+  const queues = scenarioQueues;
+
+  if (queues === undefined) {
+    throw new Error('the scenario queues were not created');
+  }
+
+  return Bun.spawn(['bun', 'src/worker.ts'], {
+    env: {
+      ...process.env,
+      ...testEnvironment,
+      WAGER_TRANSACTIONS_QUEUE: queues.queueName,
+      WAGER_TRANSACTIONS_DEAD_LETTER_QUEUE: queues.deadLetterQueueName,
+      SQS_WAIT_TIME_SECONDS: '1',
+      SQS_RETRY_BASE_DELAY_SECONDS: '1',
+      SQS_MAXIMUM_RECEIVE_COUNT: '5',
+    },
+    stdout: 'pipe',
+    stderr: 'ignore',
+  });
+}
+
+async function startWorkers(): Promise<void> {
+  workers = Array.from({ length: workerCount }, () => startWorker());
+  await Bun.sleep(1_500);
+}
+
+async function stopWorkers(): Promise<void> {
+  for (const worker of workers) {
+    worker.kill('SIGTERM');
+  }
+
+  await Promise.all(workers.map((worker) => worker.exited));
+  workers = [];
+}
+
+async function waitFor(
+  condition: () => Promise<boolean>,
+  timeoutMilliseconds = 20_000,
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMilliseconds;
+
+  while (Date.now() < deadline) {
+    if (await condition()) {
+      return true;
+    }
+
+    await Bun.sleep(100);
+  }
+
+  return false;
+}
+
+function queueOperation(
+  wallet: TestWallet,
+  operation: Operation,
+): { messageId: string; body: string; externalTransactionId: string } {
+  const body = operationBody(wallet, operation);
+  const externalTransactionId = String(body['externalTransactionId']);
+  const message = wagerTransactionRequested({
+    ...(body as unknown as Parameters<typeof wagerTransactionRequested>[0]),
+    idempotencyKey:
+      operation.idempotencyKey ??
+      `${String(body['providerId'])}:${externalTransactionId}`,
+  });
+
+  return { ...message, externalTransactionId };
+}
+
+async function sendToQueue(
+  body: string,
+  groupId: string = crypto.randomUUID(),
+): Promise<void> {
+  await scenarioQueues?.send(body, groupId);
+}
+
+async function transactionByExternalId(
+  externalTransactionId: string,
+  providerId = 'provider-a',
+): Promise<ApiAnswer> {
+  return call(
+    'GET',
+    `/providers/${providerId}/wagering/transactions/${encodeURIComponent(externalTransactionId)}`,
+  );
+}
+
+async function deadLetterReasons(): Promise<string[]> {
+  const reasons: string[] = [];
+
+  for (let round = 0; round < 3; round += 1) {
+    const messages = (await scenarioQueues?.deadLetters()) ?? [];
+
+    if (messages.length === 0) {
+      break;
+    }
+
+    reasons.push(
+      ...messages.map((message) =>
+        String(message.MessageAttributes?.['failureReason']?.StringValue),
+      ),
+    );
+  }
+
+  return reasons;
+}
+
+async function inboxCount(messageId: string): Promise<number> {
+  const rows = await database.unsafe(
+    'SELECT 1 FROM inbox_messages WHERE message_id = $1',
+    [messageId],
+  );
+
+  return rows.length;
+}
+
+async function queueScenarios(): Promise<void> {
+  await scenario(
+    'fila: uma BET pela fila é processada, grava a inbox e usa o messageId como causa dos eventos',
+    async () => {
+      const wallet = await openWallet('100.00');
+      const message = queueOperation(wallet, { kind: 'BET', amount: '25.00' });
+
+      await sendToQueue(message.body, wallet.id);
+      check(
+        await waitFor(async () => (await balanceOf(wallet)) === '75.00'),
+        'a aposta foi aplicada',
+      );
+      equal(
+        (await transactionByExternalId(message.externalTransactionId)).body[
+          'status'
+        ],
+        'PROCESSED',
+        'estado pela API',
+      );
+      equal(await inboxCount(message.messageId), 1, 'inbox');
+
+      const events = (await database.unsafe(
+        `SELECT DISTINCT payload ->> 'causationId' AS causation FROM outbox_messages
+       WHERE aggregate_id = $1::uuid AND payload -> 'data' ->> 'transactionId' IS NOT NULL
+         AND payload -> 'data' ->> 'transactionId' <> (SELECT id::text FROM wager_transactions WHERE wallet_id = $1::uuid AND kind = 'OPENING')`,
+        [wallet.id],
+      )) as { causation: string }[];
+
+      equal(
+        events.map((event) => event.causation),
+        [message.messageId],
+        'causa dos eventos',
+      );
+    },
+  );
+
+  await scenario(
+    'fila: a mesma mensagem entregue duas vezes tem efeito uma vez só',
+    async () => {
+      const wallet = await openWallet('100.00');
+      const message = queueOperation(wallet, { kind: 'BET', amount: '10.00' });
+
+      await sendToQueue(message.body, wallet.id);
+      await sendToQueue(message.body, wallet.id);
+      check(
+        await waitFor(async () => (await balanceOf(wallet)) === '90.00'),
+        'aplicada',
+      );
+      await Bun.sleep(1_500);
+      equal(await balanceOf(wallet), '90.00', 'um débito só');
+      equal((await ledgerCounts(wallet.id)).debits, 1, 'lançamentos');
+      equal(await inboxCount(message.messageId), 1, 'uma linha na inbox');
+    },
+  );
+
+  await scenario(
+    'fila: a mesma aposta em 50 mensagens diferentes, nos três workers ao mesmo tempo, debita uma vez',
+    async () => {
+      const wallet = await openWallet('100.00');
+      const operation = {
+        kind: 'BET',
+        amount: '25.00',
+        externalTransactionId: unique('bet'),
+      };
+      const messages = Array.from({ length: 50 }, () =>
+        queueOperation(wallet, operation),
+      );
+
+      await Promise.all(messages.map((message) => sendToQueue(message.body)));
+      check(
+        await waitFor(async () => {
+          const [row] = (await database.unsafe(
+            'SELECT count(*)::int AS total FROM inbox_messages WHERE message_id = ANY($1)',
+            [messages.map((message) => message.messageId)],
+          )) as { total: number }[];
+
+          return row?.total === 50;
+        }),
+        'as 50 mensagens foram recebidas',
+      );
+      equal(await balanceOf(wallet), '75.00', 'saldo');
+      equal((await ledgerCounts(wallet.id)).debits, 1, 'um débito');
+    },
+  );
+
+  await scenario(
+    'fila: cenário obrigatório com 100.00 e duas apostas de 80.00 em grupos diferentes, nos workers ao mesmo tempo',
+    async () => {
+      const wallet = await openWallet('100.00');
+      const first = queueOperation(wallet, { kind: 'BET', amount: '80.00' });
+      const second = queueOperation(wallet, { kind: 'BET', amount: '80.00' });
+
+      await Promise.all([sendToQueue(first.body), sendToQueue(second.body)]);
+      check(
+        await waitFor(
+          async () =>
+            (await inboxCount(first.messageId)) +
+              (await inboxCount(second.messageId)) ===
+            2,
+        ),
+        'as duas foram consumidas',
+      );
+
+      const statuses = [
+        String(
+          (await transactionByExternalId(first.externalTransactionId)).body[
+            'status'
+          ],
+        ),
+        String(
+          (await transactionByExternalId(second.externalTransactionId)).body[
+            'status'
+          ],
+        ),
+      ].sort((left, right) => left.localeCompare(right));
+
+      equal(
+        statuses,
+        ['PROCESSED', 'REJECTED'],
+        'uma processada e uma rejeitada',
+      );
+      equal(await balanceOf(wallet), '20.00', 'saldo');
+      equal((await ledgerCounts(wallet.id)).debits, 1, 'um débito');
+
+      const retryFirst = queueOperation(wallet, {
+        kind: 'BET',
+        amount: '80.00',
+        externalTransactionId: first.externalTransactionId,
+      });
+      const retrySecond = queueOperation(wallet, {
+        kind: 'BET',
+        amount: '80.00',
+        externalTransactionId: second.externalTransactionId,
+      });
+
+      await Promise.all([
+        sendToQueue(retryFirst.body),
+        sendToQueue(retrySecond.body),
+      ]);
+      check(
+        await waitFor(
+          async () =>
+            (await inboxCount(retryFirst.messageId)) +
+              (await inboxCount(retrySecond.messageId)) ===
+            2,
+        ),
+        'os retries foram consumidos',
+      );
+      equal(
+        (await ledgerCounts(wallet.id)).debits,
+        1,
+        'o retry não duplica o débito',
+      );
+      equal(await balanceOf(wallet), '20.00', 'saldo depois dos retries');
+    },
+  );
+
+  await scenario(
+    'fila e HTTP com a mesma chave: quem chega depois é replay, nos dois sentidos',
+    async () => {
+      const wallet = await openWallet('100.00');
+      const httpFirst = {
+        kind: 'BET',
+        amount: '10.00',
+        externalTransactionId: unique('bet'),
+      };
+      const http = await submit(wallet, httpFirst);
+      const queued = queueOperation(wallet, httpFirst);
+
+      await sendToQueue(queued.body, wallet.id);
+      check(
+        await waitFor(async () => (await inboxCount(queued.messageId)) === 1),
+        'a mensagem foi consumida',
+      );
+      equal(
+        (await ledgerCounts(wallet.id)).debits,
+        1,
+        'a mensagem depois do HTTP não debita de novo',
+      );
+
+      const queueFirst = queueOperation(wallet, {
+        kind: 'BET',
+        amount: '15.00',
+        externalTransactionId: unique('bet'),
+      });
+
+      await sendToQueue(queueFirst.body, wallet.id);
+      check(
+        await waitFor(
+          async () => (await inboxCount(queueFirst.messageId)) === 1,
+        ),
+        'a outra mensagem foi consumida',
+      );
+
+      const replay = await submit(wallet, {
+        kind: 'BET',
+        amount: '15.00',
+        externalTransactionId: queueFirst.externalTransactionId,
+      });
+
+      equal(replay.status, 200, 'HTTP depois da fila');
+      equal(replay.body['idempotentReplay'], true, 'é replay');
+      equal(await balanceOf(wallet), '75.00', 'saldo');
+      equal(
+        http.body['idempotentReplay'],
+        false,
+        'o primeiro HTTP não era replay',
+      );
+    },
+  );
+
+  await scenario(
+    'fila: todos os tipos pela fila seguem as mesmas regras da API',
+    async () => {
+      const wallet = await openWallet('100.00');
+      const steps: [Operation, string][] = [];
+      const bet = {
+        kind: 'BET',
+        amount: '30.00',
+        externalTransactionId: unique('bet'),
+      };
+      const win = {
+        kind: 'WIN',
+        amount: '50.00',
+        externalTransactionId: unique('win'),
+        reference: bet.externalTransactionId,
+      };
+
+      steps.push([bet, '70.00'], [win, '120.00']);
+      steps.push([
+        { kind: 'LOSS', amount: '0.00', reference: bet.externalTransactionId },
+        '120.00',
+      ]);
+      steps.push([
+        {
+          kind: 'ROLLBACK',
+          amount: '50.00',
+          reference: win.externalTransactionId,
+        },
+        '70.00',
+      ]);
+      steps.push([
+        {
+          kind: 'REFUND',
+          amount: '30.00',
+          reference: bet.externalTransactionId,
+        },
+        '100.00',
+      ]);
+
+      for (const [operation, expected] of steps) {
+        const message = queueOperation(wallet, operation);
+
+        await sendToQueue(message.body, wallet.id);
+        check(
+          await waitFor(
+            async () => (await inboxCount(message.messageId)) === 1,
+          ),
+          `${operation.kind} consumido`,
+        );
+        equal(
+          await balanceOf(wallet),
+          expected,
+          `saldo depois de ${operation.kind}`,
+        );
+      }
+
+      const secondRefund = queueOperation(wallet, {
+        kind: 'REFUND',
+        amount: '30.00',
+        reference: bet.externalTransactionId,
+      });
+
+      await sendToQueue(secondRefund.body, wallet.id);
+      check(
+        await waitFor(
+          async () => (await inboxCount(secondRefund.messageId)) === 1,
+        ),
+        'segundo REFUND consumido',
+      );
+      equal(
+        (await transactionByExternalId(secondRefund.externalTransactionId))
+          .body['failureCode'],
+        'ALREADY_REVERSED',
+        'segundo REFUND',
+      );
+      equal(await balanceOf(wallet), '100.00', 'saldo final');
+    },
+  );
+
+  await scenario(
+    'fila: rejeição de negócio e referência pendente recebem ack e não vão para a DLQ',
+    async () => {
+      const wallet = await openWallet('10.00');
+      const rejected = queueOperation(wallet, { kind: 'BET', amount: '20.00' });
+      const pending = queueOperation(wallet, {
+        kind: 'REFUND',
+        amount: '5.00',
+        reference: unique('missing'),
+      });
+      const currency = queueOperation(wallet, {
+        kind: 'BET',
+        amount: '5.00',
+        currency: 'USD',
+      });
+
+      for (const message of [rejected, pending, currency]) {
+        await sendToQueue(message.body, wallet.id);
+      }
+
+      check(
+        await waitFor(async () => (await inboxCount(currency.messageId)) === 1),
+        'consumidas',
+      );
+      equal(
+        (await transactionByExternalId(rejected.externalTransactionId)).body[
+          'failureCode'
+        ],
+        'INSUFFICIENT_FUNDS',
+        'rejeitada',
+      );
+      equal(
+        (await transactionByExternalId(pending.externalTransactionId)).body[
+          'status'
+        ],
+        'PENDING_REFERENCE',
+        'pendente',
+      );
+      equal(
+        (await transactionByExternalId(currency.externalTransactionId)).body[
+          'failureCode'
+        ],
+        'CURRENCY_MISMATCH',
+        'moeda',
+      );
+      equal(await deadLetterReasons(), [], 'nada na DLQ');
+    },
+  );
+
+  await scenario(
+    'fila: mensagens que nunca vão dar certo vão para a DLQ na primeira tentativa, com o motivo',
+    async () => {
+      const wallet = await openWallet('100.00');
+      const transactionsBefore = await countRows('wager_transactions');
+      const conflictOperation = {
+        kind: 'BET',
+        amount: '1.00',
+        externalTransactionId: unique('bet'),
+      };
+
+      await submit(wallet, conflictOperation);
+
+      const sharedMessageId = unique('message');
+      const firstOfShared = wagerTransactionRequested(
+        {
+          ...(operationBody(wallet, {
+            kind: 'BET',
+            amount: '2.00',
+            externalTransactionId: unique('bet'),
+          }) as unknown as Parameters<typeof wagerTransactionRequested>[0]),
+          idempotencyKey: unique('key'),
+        },
+        sharedMessageId,
+      );
+      const secondOfShared = wagerTransactionRequested(
+        {
+          ...(operationBody(wallet, {
+            kind: 'BET',
+            amount: '3.00',
+            externalTransactionId: unique('bet'),
+          }) as unknown as Parameters<typeof wagerTransactionRequested>[0]),
+          idempotencyKey: unique('key'),
+        },
+        sharedMessageId,
+      );
+      const bodies: [string, string][] = [
+        ['not json', 'INVALID_MESSAGE'],
+        [
+          JSON.stringify({
+            messageId: unique('m'),
+            type: 'SomethingElse',
+            occurredAt: new Date().toISOString(),
+            data: {},
+          }),
+          'INVALID_MESSAGE',
+        ],
+        [
+          queueOperation(wallet, { kind: 'OPENING', amount: '1.00' }).body,
+          'INVALID_MESSAGE',
+        ],
+        [
+          queueOperation(wallet, { kind: 'BET', amount: '1.001' }).body,
+          'INVALID_AMOUNT',
+        ],
+        [
+          queueOperation(wallet, {
+            kind: 'BET',
+            amount: '1.00',
+            reference: 'other',
+          }).body,
+          'REFERENCE_NOT_ALLOWED',
+        ],
+        [
+          queueOperation(wallet, { kind: 'REFUND', amount: '1.00' }).body,
+          'REFERENCE_REQUIRED',
+        ],
+        [
+          queueOperation(wallet, {
+            kind: 'BET',
+            amount: '1.00',
+            walletId: crypto.randomUUID(),
+          }).body,
+          'WALLET_NOT_FOUND',
+        ],
+        [
+          queueOperation(wallet, { ...conflictOperation, amount: '2.00' }).body,
+          'IDEMPOTENCY_KEY_CONFLICT',
+        ],
+        [
+          queueOperation(wallet, {
+            ...conflictOperation,
+            idempotencyKey: unique('key'),
+          }).body,
+          'EXTERNAL_TRANSACTION_CONFLICT',
+        ],
+        [
+          queueOperation(wallet, {
+            kind: 'BET',
+            amount: '1.00',
+            providerId: 'internal',
+          }).body,
+          'RESERVED_PROVIDER',
+        ],
+      ];
+
+      for (const [body] of bodies) {
+        await sendToQueue(body);
+      }
+
+      await sendToQueue(firstOfShared.body, 'shared');
+      check(
+        await waitFor(async () => (await inboxCount(sharedMessageId)) === 1),
+        'a primeira mensagem do id repetido entrou',
+      );
+      await sendToQueue(secondOfShared.body, 'shared');
+
+      const expected = [
+        ...bodies.map(([, reason]) => reason),
+        'INBOX_MESSAGE_CONFLICT',
+      ].sort((left, right) => left.localeCompare(right));
+      let reasons: string[] = [];
+
+      await waitFor(async () => {
+        reasons.push(...(await deadLetterReasons()));
+
+        return reasons.length >= expected.length;
+      });
+      reasons = reasons.sort((left, right) => left.localeCompare(right));
+      equal(reasons, expected, 'motivos na DLQ');
+      equal(
+        await countRows('wager_transactions'),
+        transactionsBefore + 2,
+        'só a aposta do HTTP e a primeira do id repetido foram gravadas',
+      );
+      equal(await balanceOf(wallet), '97.00', 'saldo');
+    },
+  );
+
+  await scenario(
+    'fila: REFUND antes da BET fica pendente, e a BET depois entra normalmente',
+    async () => {
+      const wallet = await openWallet('100.00');
+      const betId = unique('late-bet');
+      const refund = queueOperation(wallet, {
+        kind: 'REFUND',
+        amount: '10.00',
+        reference: betId,
+      });
+
+      await sendToQueue(refund.body, wallet.id);
+
+      const bet = queueOperation(wallet, {
+        kind: 'BET',
+        amount: '10.00',
+        externalTransactionId: betId,
+      });
+
+      await sendToQueue(bet.body, wallet.id);
+      check(
+        await waitFor(async () => (await inboxCount(bet.messageId)) === 1),
+        'consumidas',
+      );
+      equal(
+        (await transactionByExternalId(refund.externalTransactionId)).body[
+          'status'
+        ],
+        'PENDING_REFERENCE',
+        'o REFUND espera o worker do passo 5',
+      );
+      equal(await balanceOf(wallet), '90.00', 'saldo');
+    },
+  );
+
+  await scenario(
+    'fila e HTTP ao mesmo tempo na mesma wallet: nenhum lost update',
+    async () => {
+      const wallet = await openWallet('200.00');
+      const messages = Array.from({ length: 30 }, () =>
+        queueOperation(wallet, { kind: 'BET', amount: '2.00' }),
+      );
+
+      await Promise.all([
+        ...messages.map((message) => sendToQueue(message.body)),
+        ...Array.from({ length: 30 }, () =>
+          submit(wallet, { kind: 'BET', amount: '3.00' }),
+        ),
+      ]);
+      check(
+        await waitFor(async () => {
+          const [row] = (await database.unsafe(
+            'SELECT count(*)::int AS total FROM inbox_messages WHERE message_id = ANY($1)',
+            [messages.map((message) => message.messageId)],
+          )) as { total: number }[];
+
+          return row?.total === 30;
+        }),
+        'mensagens consumidas',
+      );
+      equal(await balanceOf(wallet), '50.00', 'saldo');
+      equal((await ledgerCounts(wallet.id)).debits, 60, 'débitos');
+    },
+  );
+
+  await scenario(
+    'fila: worker morto com kill -9 no meio de 200 mensagens, os outros terminam e nada duplica',
+    async () => {
+      const wallet = await openWallet('1000.00');
+      const messages = Array.from({ length: 200 }, () =>
+        queueOperation(wallet, { kind: 'BET', amount: '1.00' }),
+      );
+
+      await Promise.all(messages.map((message) => sendToQueue(message.body)));
+      await waitFor(async () => (await ledgerCounts(wallet.id)).debits >= 20);
+
+      const debitsAtKill = (await ledgerCounts(wallet.id)).debits;
+
+      workers[0]?.kill('SIGKILL');
+      await workers[0]?.exited;
+      check(
+        debitsAtKill > 0 && debitsAtKill < 200,
+        `o worker morreu no meio: ${String(debitsAtKill)} de 200`,
+      );
+      console.log(
+        `         ${String(debitsAtKill)} de 200 mensagens tinham sido aplicadas quando o worker morreu`,
+      );
+      workers[0] = startWorker();
+      check(
+        await waitFor(
+          async () => (await ledgerCounts(wallet.id)).debits === 200,
+          40_000,
+        ),
+        'todas aplicadas no fim',
+      );
+      await Bun.sleep(scenarioVisibilityTimeoutSeconds * 1_000 + 1_000);
+      equal(
+        (await ledgerCounts(wallet.id)).debits,
+        200,
+        'exatamente um débito por mensagem',
+      );
+      equal(await balanceOf(wallet), '800.00', 'saldo');
+
+      const [inbox] = (await database.unsafe(
+        'SELECT count(*)::int AS total FROM inbox_messages WHERE message_id = ANY($1)',
+        [messages.map((message) => message.messageId)],
+      )) as { total: number }[];
+
+      equal(inbox?.total, 200, 'uma linha de inbox por mensagem');
+    },
+  );
+
+  await scenario(
+    'fila: SIGTERM nos workers no meio da carga, eles terminam o que estavam fazendo e saem com 0',
+    async () => {
+      const wallet = await openWallet('1000.00');
+      const messages = Array.from({ length: 150 }, () =>
+        queueOperation(wallet, { kind: 'BET', amount: '1.00' }),
+      );
+
+      await Promise.all(messages.map((message) => sendToQueue(message.body)));
+      await waitFor(async () => (await ledgerCounts(wallet.id)).debits >= 20);
+
+      const outputs = workers.map((worker) => worker.stdout);
+
+      for (const worker of workers) {
+        worker.kill('SIGTERM');
+      }
+
+      const exitCodes = await Promise.all(
+        workers.map((worker) => worker.exited),
+      );
+      const debitsAtStop = (await ledgerCounts(wallet.id)).debits;
+
+      equal(exitCodes, [0, 0, 0], 'códigos de saída');
+
+      for (const output of outputs) {
+        const text =
+          typeof output === 'number' || output === undefined
+            ? ''
+            : await new Response(output).text();
+
+        check(
+          text.includes('Received SIGTERM, finishing the messages in progress'),
+          'o worker avisou que estava terminando',
+        );
+      }
+
+      check(
+        debitsAtStop < 150,
+        `parou no meio: ${String(debitsAtStop)} de 150`,
+      );
+      console.log(
+        `         ${String(debitsAtStop)} de 150 mensagens tinham sido aplicadas quando os workers pararam`,
+      );
+      await startWorkers();
+      check(
+        await waitFor(
+          async () => (await ledgerCounts(wallet.id)).debits === 150,
+          40_000,
+        ),
+        'as que sobraram foram aplicadas depois',
+      );
+      equal(await balanceOf(wallet), '850.00', 'saldo');
+    },
+  );
+
+  await scenario(
+    'fila: Postgres parado enquanto mensagens chegam, os workers tentam de novo e aplicam tudo quando ele volta',
+    async () => {
+      const wallet = await openWallet('100.00');
+      const stop = Bun.spawn(['docker', 'stop', 'wagering-postgres'], {
+        stdout: 'ignore',
+        stderr: 'ignore',
+      });
+      const messages = Array.from({ length: 10 }, () =>
+        queueOperation(wallet, { kind: 'BET', amount: '1.00' }),
+      );
+
+      try {
+        await stop.exited;
+        await Promise.all(messages.map((message) => sendToQueue(message.body)));
+        await Bun.sleep(3_000);
+      } finally {
+        const start = Bun.spawn(['docker', 'start', 'wagering-postgres'], {
+          stdout: 'ignore',
+          stderr: 'ignore',
+        });
+
+        await start.exited;
+      }
+
+      await waitFor(async () => {
+        try {
+          await database.unsafe('SELECT 1');
+
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      check(
+        await waitFor(
+          async () => (await ledgerCounts(wallet.id)).debits === 10,
+          60_000,
+        ),
+        'as 10 foram aplicadas depois da volta',
+      );
+      equal(await balanceOf(wallet), '90.00', 'saldo');
+      equal(await deadLetterReasons(), [], 'nada foi para a DLQ');
+    },
+  );
+
+  await scenario('fila: no fim, a fila principal está vazia', async () => {
+    check(
+      await waitFor(
+        async () => ((await scenarioQueues?.pending()) ?? []).length === 0,
+      ),
+      'fila principal vazia',
+    );
+  });
+}
+
 async function main(): Promise<void> {
   console.log(
     'Preparando o banco de testes e subindo três instâncias da API...',
   );
   await migrateTestDatabase();
   await startInstances();
+
   try {
     await healthScenarios();
     await walletScenarios();
@@ -2956,17 +4080,31 @@ async function main(): Promise<void> {
     await concurrencyScenarios();
     await persistenceScenarios();
     await crashScenarios();
+    queueClient = createTestQueueClient();
+    scenarioQueues = await TemporaryQueues.create(queueClient, {
+      maximumReceiveCount: 5,
+      visibilityTimeoutSeconds: scenarioVisibilityTimeoutSeconds,
+    });
+    await startWorkers();
+    await queueScenarios();
+    await stopWorkers();
     await infrastructureFailureScenarios();
     await databaseInvariantScenarios();
   } finally {
+    await stopWorkers();
     await stopInstances();
+    await scenarioQueues?.delete();
+    queueClient?.destroy();
     await database.close();
   }
+
   const failed = results.filter((result) => result.failures.length > 0);
+
   console.log('');
   console.log(
     `${String(results.length - failed.length)} de ${String(results.length)} cenários passaram`,
   );
+
   if (failed.length > 0) {
     process.exitCode = 1;
   }
