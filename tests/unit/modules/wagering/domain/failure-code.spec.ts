@@ -17,6 +17,7 @@ describe('RejectionCode', () => {
       AmountMismatch: 'AMOUNT_MISMATCH',
       CurrencyMismatch: 'CURRENCY_MISMATCH',
       WalletOwnerMismatch: 'WALLET_OWNER_MISMATCH',
+      AmountOutOfRange: 'AMOUNT_OUT_OF_RANGE',
     });
   });
 

@@ -133,6 +133,9 @@ describe('Worker process', () => {
     ['OUTBOX_LEASE_SECONDS', '0'],
     ['OUTBOX_LEASE_SECONDS', 'not-a-number'],
     ['OUTBOX_POLL_INTERVAL_MILLISECONDS', '5'],
+    ['PENDING_REFERENCE_MAXIMUM_ATTEMPTS', '0'],
+    ['PENDING_REFERENCE_MAXIMUM_DELAY_MILLISECONDS', '10'],
+    ['PENDING_REFERENCE_LEASE_SECONDS', 'not-a-number'],
   ])(
     'refuses to start and explains the problem when %s is %s',
     async (variable, value) => {

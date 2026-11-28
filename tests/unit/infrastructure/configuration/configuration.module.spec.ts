@@ -46,13 +46,13 @@ describe('loadConfiguration', () => {
   it('loads the application, database, aws and worker configurations together', () => {
     const configuration = loadConfiguration({
       ...validEnvironment,
-      OUTBOX_LEASE_SECONDS: '7',
+      PENDING_REFERENCE_MAXIMUM_ATTEMPTS: '7',
     });
 
     expect(configuration.application.nodeEnvironment).toBe('test');
     expect(configuration.database.host).toBe('database-host');
     expect(configuration.aws.region).toBe('sa-east-1');
-    expect(configuration.worker.publisher.leaseSeconds).toBe(7);
+    expect(configuration.worker.pendingReferences.maximumAttempts).toBe(7);
   });
 
   it('reports the problems of every configuration at once', () => {
@@ -75,7 +75,7 @@ describe('loadConfiguration', () => {
     ['application', 'AUTH_MODE', undefined],
     ['database', 'POSTGRES_HOST', undefined],
     ['aws', 'AWS_REGION', undefined],
-    ['worker', 'OUTBOX_POLL_INTERVAL_MILLISECONDS', '0'],
+    ['worker', 'PENDING_REFERENCE_MAXIMUM_ATTEMPTS', '0'],
   ])(
     'rejects the environment when only the %s configuration is invalid',
     (_configurationName, variableName, value) => {

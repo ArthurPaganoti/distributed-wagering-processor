@@ -6,6 +6,7 @@ import { ConfigurationModule } from '../infrastructure/configuration/configurati
 import { WorkerConfiguration } from '../infrastructure/configuration/worker/worker-configuration.js';
 import { DatabaseModule } from '../infrastructure/database/database.module.js';
 import { MikroOrmOutboxStore } from '../infrastructure/database/repositories/mikro-orm-outbox-store.js';
+import { MikroOrmPendingReferenceStore } from '../infrastructure/database/repositories/mikro-orm-pending-reference-store.js';
 import { MessagingModule } from '../infrastructure/messaging/messaging.module.js';
 import { OutboxPublisherLoop } from '../infrastructure/messaging/outbox-publisher-loop.js';
 import {
@@ -13,15 +14,21 @@ import {
   SqsEventPublisher,
 } from '../infrastructure/messaging/sqs-event-publisher.js';
 import { SqsQueuePoller } from '../infrastructure/messaging/sqs-queue-poller.js';
+import { PendingReferenceRetryLoop } from '../infrastructure/scheduling/pending-reference-retry-loop.js';
 import { SystemModule } from '../infrastructure/system/system.module.js';
 import { ClockPort } from './core/application/ports/clock.port.js';
+import { IdentifierGeneratorPort } from './core/application/ports/identifier-generator.port.js';
 import { PublishOutboxMessagesUseCase } from './core/application/use-cases/publish-outbox-messages.use-case.js';
+import { WageringUnitOfWorkPort } from './modules/wagering/application/ports/wagering-unit-of-work.port.js';
+import { WagerTransactionProcessor } from './modules/wagering/application/services/wager-transaction-processor.js';
 import { RecordWagerTransactionFailureUseCase } from './modules/wagering/application/use-cases/record-wager-transaction-failure.use-case.js';
+import { RetryPendingReferencesUseCase } from './modules/wagering/application/use-cases/retry-pending-references.use-case.js';
 import { SubmitWagerTransactionUseCase } from './modules/wagering/application/use-cases/submit-wager-transaction.use-case.js';
 import { WagerTransactionConsumer } from './modules/wagering/presentation/queue/wager-transaction-consumer.js';
 import { wagerSubmissionProviders } from './wager-submission.providers.js';
 
 const queueBatchSize = 10;
+const pendingReferenceBatchSize = 10;
 const pauseAfterFailureMilliseconds = 1_000;
 const millisecondsPerSecond = 1_000;
 
@@ -94,6 +101,63 @@ const millisecondsPerSecond = 1_000;
             failurePauseMilliseconds: pauseAfterFailureMilliseconds,
           },
           new Logger(OutboxPublisherLoop.name),
+        ),
+    },
+    {
+      provide: RetryPendingReferencesUseCase,
+      inject: [
+        MikroORM,
+        WageringUnitOfWorkPort,
+        WagerTransactionProcessor,
+        ClockPort,
+        IdentifierGeneratorPort,
+        WorkerConfiguration,
+      ],
+      useFactory: (
+        objectRelationalMapper: MikroORM,
+        unitOfWork: WageringUnitOfWorkPort,
+        processor: WagerTransactionProcessor,
+        clock: ClockPort,
+        identifiers: IdentifierGeneratorPort,
+        workerConfiguration: WorkerConfiguration,
+      ) => {
+        const schedule = workerConfiguration.pendingReferences;
+
+        return new RetryPendingReferencesUseCase(
+          new MikroOrmPendingReferenceStore(objectRelationalMapper),
+          unitOfWork,
+          processor,
+          clock,
+          identifiers,
+          {
+            batchSize: pendingReferenceBatchSize,
+            leaseMilliseconds: schedule.leaseSeconds * millisecondsPerSecond,
+            policy: {
+              maximumAttempts: schedule.maximumAttempts,
+              backoff: {
+                initialDelay: schedule.initialDelayMilliseconds,
+                maximumDelay: schedule.maximumDelayMilliseconds,
+              },
+            },
+          },
+        );
+      },
+    },
+    {
+      provide: PendingReferenceRetryLoop,
+      inject: [RetryPendingReferencesUseCase, WorkerConfiguration],
+      useFactory: (
+        retryPendingReferences: RetryPendingReferencesUseCase,
+        workerConfiguration: WorkerConfiguration,
+      ) =>
+        new PendingReferenceRetryLoop(
+          retryPendingReferences,
+          {
+            idlePauseMilliseconds:
+              workerConfiguration.pendingReferences.pollIntervalMilliseconds,
+            failurePauseMilliseconds: pauseAfterFailureMilliseconds,
+          },
+          new Logger(PendingReferenceRetryLoop.name),
         ),
     },
     {

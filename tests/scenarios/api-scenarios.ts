@@ -47,6 +47,8 @@ const scenarioVisibilityTimeoutSeconds = 3;
 const scenarioOutboxLeaseSeconds = 2;
 const scenarioOutboxPollIntervalMilliseconds = 100;
 const longLeaseSeconds = 60;
+const scenarioPendingReferenceMaximumAttempts = 5;
+const largestBalance = '999999999999999999.99';
 let nextInstance = 0;
 
 function check(condition: boolean, description: string): void {
@@ -1127,7 +1129,7 @@ async function submissionScenarios(): Promise<void> {
       equal(
         await balanceOf(wallet),
         '90.00',
-        'o REFUND espera o worker do passo 5',
+        'sem worker rodando, o REFUND continua esperando',
       );
     },
   );
@@ -1846,8 +1848,20 @@ async function databaseInvariantScenarios(): Promise<void> {
         (SELECT count(*) FROM outbox_messages WHERE event_type = 'WagerTransactionProcessed')::int AS processed_events,
         (SELECT count(*) FROM wager_transactions WHERE status = 'REJECTED')::int AS rejected,
         (SELECT count(*) FROM outbox_messages WHERE event_type = 'WagerTransactionRejected')::int AS rejected_events,
-        (SELECT count(*) FROM wager_transactions WHERE status = 'PENDING_REFERENCE')::int AS pending,
-        (SELECT count(*) FROM outbox_messages WHERE event_type = 'WagerTransactionPendingReference')::int AS pending_events,
+        (SELECT count(*) FROM wager_transactions transaction
+          WHERE transaction.status = 'PENDING_REFERENCE'
+            AND NOT EXISTS (
+              SELECT 1 FROM outbox_messages message
+              WHERE message.aggregate_id = transaction.id
+                AND message.event_type = 'WagerTransactionPendingReference'
+            ))::int AS pending_without_event,
+        (SELECT count(*) FROM (
+          SELECT message.aggregate_id FROM outbox_messages message
+          LEFT JOIN wager_transactions transaction ON transaction.id = message.aggregate_id
+          WHERE message.event_type = 'WagerTransactionPendingReference'
+          GROUP BY message.aggregate_id, transaction.reference_external_transaction_id
+          HAVING count(*) > 1 OR transaction.reference_external_transaction_id IS NULL
+        ) wrong)::int AS wrong_pending_events,
         (SELECT count(*) FROM wallet_ledger_entries)::int AS entries,
         (SELECT count(*) FROM outbox_messages WHERE event_type = 'WalletBalanceChanged')::int AS balance_events
     `)) as Record<string, number>[];
@@ -1855,7 +1869,12 @@ async function databaseInvariantScenarios(): Promise<void> {
 
       equal(row['processed_events'], row['processed'], 'eventos de processada');
       equal(row['rejected_events'], row['rejected'], 'eventos de rejeitada');
-      equal(row['pending_events'], row['pending'], 'eventos de pendente');
+      equal(row['pending_without_event'], 0, 'pendente sem evento');
+      equal(
+        row['wrong_pending_events'],
+        0,
+        'evento de pendente repetido ou de transação sem referência',
+      );
       equal(
         row['balance_events'],
         row['entries'],
@@ -1947,7 +1966,7 @@ async function edgeCaseScenarios(): Promise<void> {
   await scenario(
     'crédito acima do maior saldo possível: 422 AMOUNT_OUT_OF_RANGE e nada é gravado',
     async () => {
-      const wallet = await openWallet('999999999999999999.99');
+      const wallet = await openWallet(largestBalance);
       const before = [
         await countRows('wager_transactions'),
         await countRows('outbox_messages'),
@@ -1964,11 +1983,11 @@ async function edgeCaseScenarios(): Promise<void> {
         before,
         'nada gravado',
       );
-      equal(await balanceOf(wallet), '999999999999999999.99', 'saldo');
+      equal(await balanceOf(wallet), largestBalance, 'saldo');
 
       const bet = await submit(wallet, {
         kind: 'BET',
-        amount: '999999999999999999.99',
+        amount: largestBalance,
       });
 
       equal(
@@ -3283,6 +3302,13 @@ function startWorker(environment: Record<string, string> = {}): Subprocess {
       SQS_WAIT_TIME_SECONDS: '1',
       SQS_RETRY_BASE_DELAY_SECONDS: '1',
       SQS_MAXIMUM_RECEIVE_COUNT: '5',
+      PENDING_REFERENCE_MAXIMUM_ATTEMPTS: String(
+        scenarioPendingReferenceMaximumAttempts,
+      ),
+      PENDING_REFERENCE_INITIAL_DELAY_MILLISECONDS: '300',
+      PENDING_REFERENCE_MAXIMUM_DELAY_MILLISECONDS: '600',
+      PENDING_REFERENCE_LEASE_SECONDS: '2',
+      PENDING_REFERENCE_POLL_INTERVAL_MILLISECONDS: '100',
       WAGERING_EVENTS_QUEUE: eventsQueue.queueName,
       OUTBOX_LEASE_SECONDS: String(scenarioOutboxLeaseSeconds),
       OUTBOX_POLL_INTERVAL_MILLISECONDS: String(
@@ -3709,12 +3735,14 @@ async function queueScenarios(): Promise<void> {
         'INSUFFICIENT_FUNDS',
         'rejeitada',
       );
-      equal(
-        (await transactionByExternalId(pending.externalTransactionId)).body[
-          'status'
-        ],
-        'PENDING_REFERENCE',
-        'pendente',
+      check(
+        await waitFor(
+          async () =>
+            (await transactionByExternalId(pending.externalTransactionId)).body[
+              'failureCode'
+            ] === 'REFERENCE_NOT_FOUND',
+        ),
+        'a pendente sem referência termina rejeitada pelo worker de pendentes',
       );
       equal(
         (await transactionByExternalId(currency.externalTransactionId)).body[
@@ -3880,14 +3908,16 @@ async function queueScenarios(): Promise<void> {
         await waitFor(async () => (await inboxCount(bet.messageId)) === 1),
         'consumidas',
       );
-      equal(
-        (await transactionByExternalId(refund.externalTransactionId)).body[
-          'status'
-        ],
-        'PENDING_REFERENCE',
-        'o REFUND espera o worker do passo 5',
+      check(
+        await waitFor(
+          async () =>
+            (await transactionByExternalId(refund.externalTransactionId)).body[
+              'status'
+            ] === 'PROCESSED',
+        ),
+        'o worker de pendentes aplicou o REFUND',
       );
-      equal(await balanceOf(wallet), '90.00', 'saldo');
+      equal(await balanceOf(wallet), '100.00', 'saldo');
     },
   );
 
@@ -4576,6 +4606,526 @@ async function outboxScenarios(): Promise<void> {
   );
 }
 
+async function transactionStatusOf(
+  externalTransactionId: string,
+): Promise<Json> {
+  return (await transactionByExternalId(externalTransactionId)).body;
+}
+
+async function waitForStatus(
+  externalTransactionId: string,
+  status: string,
+  timeoutMilliseconds = 20_000,
+): Promise<boolean> {
+  return waitFor(
+    async () =>
+      (await transactionStatusOf(externalTransactionId))['status'] === status,
+    timeoutMilliseconds,
+  );
+}
+
+async function referenceAttemptsOf(transactionId: string): Promise<number> {
+  const [row] = (await database.unsafe(
+    'SELECT reference_attempts FROM wager_transactions WHERE id = $1::uuid',
+    [transactionId],
+  )) as { reference_attempts: number }[];
+
+  return row?.reference_attempts ?? -1;
+}
+
+async function pendingReferenceScenarios(): Promise<void> {
+  await scenario(
+    'pendente: REFUND pela API antes da BET, o worker aplica o REFUND quando a BET chega',
+    async () => {
+      const wallet = await openWallet('100.00');
+      const betId = unique('late-bet');
+      const refund = await submit(wallet, {
+        kind: 'REFUND',
+        amount: '10.00',
+        reference: betId,
+      });
+
+      equal(refund.status, 202, 'o REFUND fica pendente');
+
+      const bet = await submit(wallet, {
+        kind: 'BET',
+        amount: '10.00',
+        externalTransactionId: betId,
+      });
+
+      check(
+        await waitForStatus(refund.externalTransactionId, 'PROCESSED'),
+        'o worker aplicou o REFUND',
+      );
+
+      const processedRefund = await transactionStatusOf(
+        refund.externalTransactionId,
+      );
+
+      equal(
+        processedRefund['referenceTransactionId'],
+        bet.body['transactionId'],
+        'o REFUND aponta para a BET',
+      );
+      equal(processedRefund['failureCode'], null, 'sem código de falha');
+      equal(await balanceOf(wallet), '100.00', 'saldo');
+      equal(
+        await ledgerCounts(wallet.id),
+        { debits: 1, credits: 2 },
+        'lançamentos',
+      );
+
+      const events = (await database.unsafe(
+        'SELECT event_type FROM outbox_messages WHERE aggregate_id = $1::uuid ORDER BY occurred_at, event_type',
+        [String(refund.body['transactionId'])],
+      )) as { event_type: string }[];
+
+      equal(
+        events.map((event) => event.event_type),
+        ['WagerTransactionPendingReference', 'WagerTransactionProcessed'],
+        'eventos do REFUND',
+      );
+
+      const replay = await submit(wallet, {
+        kind: 'REFUND',
+        amount: '10.00',
+        reference: betId,
+        externalTransactionId: refund.externalTransactionId,
+      });
+
+      equal(replay.status, 200, 'o replay depois devolve o resultado final');
+      equal(replay.body['status'], 'PROCESSED', 'estado do replay');
+      equal(replay.body['idempotentReplay'], true, 'é replay');
+      equal(
+        await ledgerCounts(wallet.id),
+        { debits: 1, credits: 2 },
+        'o replay não credita de novo',
+      );
+    },
+  );
+
+  await scenario(
+    'pendente: WIN, LOSS e ROLLBACK que chegam antes da referência são aplicados quando ela chega',
+    async () => {
+      const wallet = await openWallet('100.00');
+      const betId = unique('late-bet');
+      const winId = unique('late-win');
+      const win = await submit(wallet, {
+        kind: 'WIN',
+        amount: '30.00',
+        reference: betId,
+        externalTransactionId: winId,
+      });
+      const loss = await submit(wallet, {
+        kind: 'LOSS',
+        amount: '0.00',
+        reference: betId,
+      });
+      const rollback = await submit(wallet, {
+        kind: 'ROLLBACK',
+        amount: '30.00',
+        reference: winId,
+      });
+
+      equal(
+        [win.status, loss.status, rollback.status],
+        [202, 202, 202],
+        'os três ficam pendentes',
+      );
+      await submit(wallet, {
+        kind: 'BET',
+        amount: '20.00',
+        externalTransactionId: betId,
+      });
+
+      for (const pending of [win, loss, rollback]) {
+        check(
+          await waitForStatus(pending.externalTransactionId, 'PROCESSED'),
+          `${String(pending.body['transactionId'])} aplicado`,
+        );
+      }
+
+      equal(await balanceOf(wallet), '80.00', 'BET, WIN e o ROLLBACK do WIN');
+      equal(
+        await ledgerCounts(wallet.id),
+        { debits: 2, credits: 2 },
+        'lançamentos',
+      );
+    },
+  );
+
+  await scenario(
+    `pendente: referência que nunca chega é rejeitada com REFERENCE_NOT_FOUND depois de ${String(scenarioPendingReferenceMaximumAttempts)} tentativas, e o evento é publicado`,
+    async () => {
+      const wallet = await openWallet('100.00');
+      const refund = await submit(wallet, {
+        kind: 'REFUND',
+        amount: '10.00',
+        reference: unique('never-arrives'),
+      });
+      const transactionId = String(refund.body['transactionId']);
+
+      check(
+        await waitForStatus(refund.externalTransactionId, 'REJECTED'),
+        'rejeitado depois das tentativas',
+      );
+
+      const rejected = await transactionStatusOf(refund.externalTransactionId);
+
+      equal(rejected['failureCode'], 'REFERENCE_NOT_FOUND', 'código');
+      equal(
+        (rejected['balance'] as Json | null)?.['amount'],
+        '100.00',
+        'saldo observado na rejeição',
+      );
+      equal(
+        await referenceAttemptsOf(transactionId),
+        scenarioPendingReferenceMaximumAttempts,
+        'tentativas',
+      );
+      equal(await balanceOf(wallet), '100.00', 'saldo intacto');
+      equal(
+        await ledgerCounts(wallet.id),
+        { debits: 0, credits: 1 },
+        'só a abertura',
+      );
+      check(
+        await waitFor(() => everyEventPublished(wallet.id)),
+        'os eventos foram publicados',
+      );
+
+      const rows = await outboxRowsOf(wallet.id);
+      const received = await receivedEventsOf(rows);
+      const refundEvents = received.filter(
+        (event) => event.body['aggregateId'] === transactionId,
+      );
+
+      checkEachEventArrivedOnce(rows, received);
+      equal(
+        eventTypesOf(refundEvents),
+        ['WagerTransactionPendingReference', 'WagerTransactionRejected'],
+        'eventos do REFUND na fila de eventos',
+      );
+      equal(
+        (
+          refundEvents.find(
+            (event) => event.body['eventType'] === 'WagerTransactionRejected',
+          )?.body['data'] as Json | undefined
+        )?.['failureCode'],
+        'REFERENCE_NOT_FOUND',
+        'código no evento',
+      );
+    },
+  );
+
+  await scenario(
+    'pendente: referência que chega com outro valor é rejeitada com AMOUNT_MISMATCH',
+    async () => {
+      const wallet = await openWallet('100.00');
+      const betId = unique('late-bet');
+      const refund = await submit(wallet, {
+        kind: 'REFUND',
+        amount: '10.00',
+        reference: betId,
+      });
+
+      await submit(wallet, {
+        kind: 'BET',
+        amount: '15.00',
+        externalTransactionId: betId,
+      });
+      check(
+        await waitForStatus(refund.externalTransactionId, 'REJECTED'),
+        'rejeitado',
+      );
+      equal(
+        (await transactionStatusOf(refund.externalTransactionId))[
+          'failureCode'
+        ],
+        'AMOUNT_MISMATCH',
+        'código',
+      );
+      equal(await balanceOf(wallet), '85.00', 'só a BET');
+    },
+  );
+
+  await scenario(
+    'pendente: WIN que passaria do maior saldo possível é rejeitado com AMOUNT_OUT_OF_RANGE, sem lançamento, e não fica preso',
+    async () => {
+      const wallet = await openWallet(largestBalance);
+      const betId = unique('late-bet');
+      const win = await submit(wallet, {
+        kind: 'WIN',
+        amount: '10.00',
+        reference: betId,
+      });
+
+      equal(win.status, 202, 'o WIN fica pendente');
+      await submit(wallet, {
+        kind: 'BET',
+        amount: '1.00',
+        externalTransactionId: betId,
+      });
+      check(
+        await waitForStatus(win.externalTransactionId, 'REJECTED'),
+        'rejeitado em vez de ficar tentando para sempre',
+      );
+
+      const rejected = await transactionStatusOf(win.externalTransactionId);
+
+      equal(rejected['failureCode'], 'AMOUNT_OUT_OF_RANGE', 'código');
+      equal(
+        (rejected['balance'] as Json | null)?.['amount'],
+        '999999999999999998.99',
+        'saldo observado',
+      );
+      equal(await balanceOf(wallet), '999999999999999998.99', 'só a BET');
+      equal(
+        await ledgerCounts(wallet.id),
+        { debits: 1, credits: 1 },
+        'nenhum lançamento do WIN',
+      );
+    },
+  );
+
+  await scenario(
+    'pendente: referência que chega rejeitada torna a pendente REFERENCE_NOT_PROCESSED',
+    async () => {
+      const wallet = await openWallet('10.00');
+      const betId = unique('late-bet');
+      const refund = await submit(wallet, {
+        kind: 'REFUND',
+        amount: '50.00',
+        reference: betId,
+      });
+      const bet = await submit(wallet, {
+        kind: 'BET',
+        amount: '50.00',
+        externalTransactionId: betId,
+      });
+
+      equal(bet.body['failureCode'], 'INSUFFICIENT_FUNDS', 'a BET é rejeitada');
+      check(
+        await waitForStatus(refund.externalTransactionId, 'REJECTED'),
+        'rejeitado',
+      );
+      equal(
+        (await transactionStatusOf(refund.externalTransactionId))[
+          'failureCode'
+        ],
+        'REFERENCE_NOT_PROCESSED',
+        'código',
+      );
+      equal(await balanceOf(wallet), '10.00', 'saldo intacto');
+    },
+  );
+
+  await scenario(
+    'pendente: REFUND e ROLLBACK da mesma BET esperando juntos, só um reverte e o outro é ALREADY_REVERSED',
+    async () => {
+      const wallet = await openWallet('100.00');
+      const betId = unique('late-bet');
+      const refund = await submit(wallet, {
+        kind: 'REFUND',
+        amount: '25.00',
+        reference: betId,
+      });
+      const rollback = await submit(wallet, {
+        kind: 'ROLLBACK',
+        amount: '25.00',
+        reference: betId,
+      });
+
+      await submit(wallet, {
+        kind: 'BET',
+        amount: '25.00',
+        externalTransactionId: betId,
+      });
+      check(
+        await waitFor(async () => {
+          const statuses = await Promise.all(
+            [refund, rollback].map(
+              async (pending) =>
+                (await transactionStatusOf(pending.externalTransactionId))[
+                  'status'
+                ],
+            ),
+          );
+
+          return statuses.every((status) => status !== 'PENDING_REFERENCE');
+        }),
+        'os dois terminaram',
+      );
+
+      const outcomes = await Promise.all(
+        [refund, rollback].map((pending) =>
+          transactionStatusOf(pending.externalTransactionId),
+        ),
+      );
+
+      equal(
+        outcomes
+          .map((outcome) => String(outcome['failureCode'] ?? outcome['status']))
+          .sort((left, right) => left.localeCompare(right)),
+        ['ALREADY_REVERSED', 'PROCESSED'],
+        'um processado e um ALREADY_REVERSED',
+      );
+      equal(await balanceOf(wallet), '100.00', 'saldo');
+      equal(
+        await ledgerCounts(wallet.id),
+        { debits: 1, credits: 2 },
+        'uma reversão só',
+      );
+    },
+  );
+
+  await scenario(
+    'pendente: 60 REFUNDs antes das BETs em três APIs, os três workers disputam as pendentes e aplicam cada uma exatamente uma vez',
+    () =>
+      whileWorkersStopped(async () => {
+        const wallet = await openWallet('1000.00');
+        const betIds = Array.from({ length: 60 }, () => unique('late-bet'));
+        const refunds = await Promise.all(
+          betIds.map((betId, index) =>
+            submit(
+              wallet,
+              { kind: 'REFUND', amount: '5.00', reference: betId },
+              instancePorts[index % instancePorts.length],
+            ),
+          ),
+        );
+
+        equal(
+          refunds.filter((refund) => refund.status === 202).length,
+          60,
+          'todos pendentes',
+        );
+        await Promise.all(
+          betIds.map((betId, index) =>
+            submit(
+              wallet,
+              { kind: 'BET', amount: '5.00', externalTransactionId: betId },
+              instancePorts[index % instancePorts.length],
+            ),
+          ),
+        );
+        await startWorkers();
+        check(
+          await waitFor(
+            async () => (await ledgerCounts(wallet.id)).credits === 61,
+            40_000,
+          ),
+          'todos os REFUNDs aplicados',
+        );
+        await Bun.sleep(1_500);
+        equal(
+          await ledgerCounts(wallet.id),
+          { debits: 60, credits: 61 },
+          'um crédito por REFUND',
+        );
+        equal(await balanceOf(wallet), '1000.00', 'saldo');
+      }),
+  );
+
+  await scenario(
+    'pendente: worker morto com kill -9 no meio do reprocessamento, os outros assumem depois do lease e nada duplica',
+    () =>
+      whileWorkersStopped(async (startLoneWorker) => {
+        const wallet = await openWallet('1000.00');
+        const betIds = Array.from({ length: 150 }, () => unique('late-bet'));
+
+        await Promise.all(
+          betIds.map((betId, index) =>
+            submit(
+              wallet,
+              { kind: 'REFUND', amount: '2.00', reference: betId },
+              instancePorts[index % instancePorts.length],
+            ),
+          ),
+        );
+        await Promise.all(
+          betIds.map((betId, index) =>
+            submit(
+              wallet,
+              { kind: 'BET', amount: '2.00', externalTransactionId: betId },
+              instancePorts[index % instancePorts.length],
+            ),
+          ),
+        );
+
+        const victim = startLoneWorker();
+
+        await waitFor(
+          async () => (await ledgerCounts(wallet.id)).credits >= 21,
+        );
+        victim.kill('SIGKILL');
+        await victim.exited;
+
+        const refundsAtKill = (await ledgerCounts(wallet.id)).credits - 1;
+
+        check(
+          refundsAtKill > 0 && refundsAtKill < 150,
+          `o worker morreu no meio: ${String(refundsAtKill)} de 150`,
+        );
+        console.log(
+          `         ${String(refundsAtKill)} de 150 REFUNDs estavam aplicados quando o worker morreu`,
+        );
+        await startWorkers();
+        check(
+          await waitFor(
+            async () => (await ledgerCounts(wallet.id)).credits === 151,
+            60_000,
+          ),
+          'todos aplicados no fim',
+        );
+        await Bun.sleep(2_500);
+        equal(
+          await ledgerCounts(wallet.id),
+          { debits: 150, credits: 151 },
+          'um crédito por REFUND',
+        );
+        equal(await balanceOf(wallet), '1000.00', 'saldo');
+      }),
+  );
+
+  await scenario(
+    'pendente: Postgres parado com os workers rodando, o worker de pendentes continua vivo e aplica depois da volta',
+    async () => {
+      try {
+        await stopPostgres();
+        await Bun.sleep(3_000);
+      } finally {
+        await startPostgres();
+      }
+
+      await Promise.all(instancePorts.map((port) => waitUntilReady(port)));
+      check(
+        workers.every((worker) => worker.exitCode === null),
+        'nenhum worker caiu',
+      );
+
+      const wallet = await openWallet('100.00');
+      const betId = unique('late-bet');
+      const refund = await submit(wallet, {
+        kind: 'REFUND',
+        amount: '10.00',
+        reference: betId,
+      });
+
+      await submit(wallet, {
+        kind: 'BET',
+        amount: '10.00',
+        externalTransactionId: betId,
+      });
+      check(
+        await waitForStatus(refund.externalTransactionId, 'PROCESSED', 40_000),
+        'aplicado depois da volta',
+      );
+      equal(await balanceOf(wallet), '100.00', 'saldo');
+    },
+  );
+}
+
 async function main(): Promise<void> {
   console.log(
     'Preparando o banco de testes e subindo três instâncias da API...',
@@ -4604,6 +5154,7 @@ async function main(): Promise<void> {
     scenarioEventsQueue = await TemporaryEventsQueue.create(queueClient);
     await startWorkers();
     await queueScenarios();
+    await pendingReferenceScenarios();
     await outboxScenarios();
     await stopWorkers();
     await infrastructureFailureScenarios();

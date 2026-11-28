@@ -308,4 +308,77 @@ describe('Database migrations', () => {
       ).not.toContain(migrationName);
     });
   });
+
+  describe('add amount out of range code migration', () => {
+    const migrationName =
+      'Migration20261128182808_add_amount_out_of_range_code';
+    const previousMigration =
+      'Migration20261128175831_add_pending_reference_attempts';
+
+    async function insertOutOfRangeRejection(): Promise<void> {
+      const connection = objectRelationalMapper.em.getConnection();
+      const walletId = crypto.randomUUID();
+
+      await connection.execute(
+        `INSERT INTO wallets (id, player_id, currency, balance, version, created_at, updated_at)
+         VALUES (?, ?, 'BRL', 0, 1, now(), now())`,
+        [walletId, `player-${walletId}`],
+      );
+      await connection.execute(
+        `INSERT INTO wager_transactions (
+           id, provider_id, external_transaction_id, idempotency_key, payload_hash, wallet_id,
+           player_id, round_id, game_id, kind, amount, currency, reference_external_transaction_id,
+           status, failure_code, created_at
+         ) VALUES (?, 'provider-a', ?, ?, ?, ?, 'player-1', 'round-1', 'game-1', 'WIN', 10, 'BRL',
+           'bet-1', 'REJECTED', 'AMOUNT_OUT_OF_RANGE', now())`,
+        [
+          crypto.randomUUID(),
+          `external-${walletId}`,
+          `provider-a:external-${walletId}`,
+          'a'.repeat(64),
+          walletId,
+        ],
+      );
+    }
+
+    it('accepts a rejection for a credit beyond the largest balance', async () => {
+      await objectRelationalMapper.migrator.up();
+
+      await insertOutOfRangeRejection();
+
+      const rows = await objectRelationalMapper.em
+        .getConnection()
+        .execute<{ total: number }[]>(
+          "SELECT count(*)::int AS total FROM wager_transactions WHERE failure_code = 'AMOUNT_OUT_OF_RANGE'",
+        );
+
+      expect(rows[0]?.total).toBe(1);
+    });
+
+    it('refuses the code again once reverted', async () => {
+      await objectRelationalMapper.migrator.up();
+      await objectRelationalMapper.migrator.down({ to: previousMigration });
+
+      const error = await insertOutOfRangeRejection().then(
+        () => undefined,
+        (failure: unknown) => failure,
+      );
+
+      expect(String(error)).toContain('wager_transactions_failure_code_valid');
+    });
+
+    it('reverts even when a transaction already uses the code', async () => {
+      await objectRelationalMapper.migrator.up();
+      await insertOutOfRangeRejection();
+
+      await objectRelationalMapper.migrator.down({ to: previousMigration });
+
+      const executedMigrations =
+        await objectRelationalMapper.migrator.getExecuted();
+
+      expect(
+        executedMigrations.map((migration) => migration.name),
+      ).not.toContain(migrationName);
+    });
+  });
 });

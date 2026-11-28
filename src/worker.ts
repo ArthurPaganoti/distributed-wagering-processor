@@ -3,6 +3,7 @@ import { type INestApplicationContext, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { OutboxPublisherLoop } from '../infrastructure/messaging/outbox-publisher-loop.js';
 import { SqsQueuePoller } from '../infrastructure/messaging/sqs-queue-poller.js';
+import { PendingReferenceRetryLoop } from '../infrastructure/scheduling/pending-reference-retry-loop.js';
 import { WorkerModule } from './worker.module.js';
 
 const shutdownSignals = ['SIGTERM', 'SIGINT'] as const;
@@ -34,9 +35,10 @@ async function bootstrap() {
 
   await application.get(SqsQueuePoller).start();
   application.get(OutboxPublisherLoop).start();
+  application.get(PendingReferenceRetryLoop).start();
 
   logger.log(
-    'Consuming the wager transactions queue and publishing the outbox',
+    'Consuming the wager transactions queue, publishing the outbox and retrying pending references',
   );
 }
 

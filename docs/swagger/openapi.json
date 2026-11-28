@@ -1066,6 +1066,7 @@
               "AMOUNT_MISMATCH",
               "CURRENCY_MISMATCH",
               "WALLET_OWNER_MISMATCH",
+              "AMOUNT_OUT_OF_RANGE",
               "PROCESSING_FAILED"
             ],
             "nullable": true,
@@ -1182,6 +1183,7 @@
               "AMOUNT_MISMATCH",
               "CURRENCY_MISMATCH",
               "WALLET_OWNER_MISMATCH",
+              "AMOUNT_OUT_OF_RANGE",
               "PROCESSING_FAILED"
             ],
             "nullable": true,
