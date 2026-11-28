@@ -45,8 +45,9 @@ autenticação e o Swagger. Em `infrastructure/`, na raiz do projeto, fica tudo 
 com o mundo de fora: banco, filas e configuração.
 
 A regra que importa é a das dependências: o domínio não importa nada de fora, o `core/` não
-conhece nenhum módulo, `wallet/` não conhece `wagering/`, e só o módulo raiz e os pontos de entrada
-importam da infraestrutura, para montar a aplicação. Mensageria não é um módulo: o consumidor da
+conhece nenhum módulo, `wallet/` não conhece `wagering/`, e só os módulos raiz e os pontos de
+entrada importam da infraestrutura, para montar a aplicação. A API e o worker são dois processos
+saídos do mesmo código. Mensageria não é um módulo: o consumidor da
 fila é uma entrada do contexto de apostas, e a outbox e o SQS ficam na infraestrutura.
 
 Detalhes: [docs/architecture/code-structure.md](docs/architecture/code-structure.md)
@@ -251,6 +252,25 @@ A infraestrutura reconhece todos eles e responde `503`.
 
 Detalhes: [docs/architecture/http-api.md](docs/architecture/http-api.md)
 
+## Consumidor da fila
+
+O worker é um processo separado da API, saído do mesmo código (`src/worker.ts`). Ele lê a
+`wager-transactions.fifo` e manda cada mensagem para o mesmo caso de uso da API, com as mesmas
+regras, a mesma idempotência e o mesmo lock por wallet.
+
+A inbox entra na mesma transação SQL da transação, do saldo, do ledger e da outbox, antes do lock da
+wallet. Uma mensagem repetida, com o mesmo `messageId` e o mesmo conteúdo, não é processada de novo.
+O ack só acontece depois do commit, então um worker morto entre os dois só faz a mensagem voltar e
+ser reconhecida como repetida.
+
+Resultado gravado, inclusive rejeição de negócio, recebe ack. O que nunca vai dar certo, como
+mensagem inválida, conflito ou wallet inexistente, vai para a DLQ na hora, com o motivo. Falha
+passageira volta para a fila com backoff exponencial, até 5 entregas; na última, a transação é
+gravada como `FAILED`, quando o banco permite, e a mensagem vai para a DLQ. No SIGTERM, o worker
+termina a mensagem em andamento, devolve as outras para a fila e sai com 0.
+
+Detalhes: [docs/architecture/queue-consumer.md](docs/architecture/queue-consumer.md)
+
 ## Health checks e documentação da API
 
 `GET /health/live` diz se o processo está de pé, sem consultar nada externo. `GET /health/ready`
@@ -278,8 +298,9 @@ com uma conexão por chamada: as duas apostas de `80.00` sobre `100.00`, a mesma
 wallets diferentes em paralelo e dois estornos juntos. Todos terminam conferindo que o saldo é igual
 ao reconstruído pelo ledger.
 
-O `bun run test:scenarios` sobe três instâncias da API e testa por HTTP todos os casos de sucesso e
-de erro, a concorrência entre as instâncias, uma instância morta com `kill -9` no meio da carga e o
-Postgres parado e de volta. No fim, confere as invariantes direto no banco.
+O `bun run test:scenarios` sobe três instâncias da API e três workers e testa todos os casos de
+sucesso e de erro, pela API e pela fila. Ele cobre a concorrência entre as instâncias, processos
+mortos com `kill -9` e com SIGTERM no meio da carga e o Postgres parado e de volta. No fim, confere
+as invariantes direto no banco.
 
 Detalhes: [docs/architecture/testing.md](docs/architecture/testing.md)

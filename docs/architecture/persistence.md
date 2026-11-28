@@ -19,6 +19,7 @@ linha de cada tabela. Eles ficam em `infrastructure/database/records/` e são de
 | `WagerTransactionRecord` | `wager_transactions` |
 | `WalletLedgerEntryRecord` | `wallet_ledger_entries` |
 | `OutboxMessageRecord` | `outbox_messages` |
+| `InboxMessageRecord` | `inbox_messages` |
 
 Entre os dois lados ficam os **mappers**, em `infrastructure/database/mappers/`. Na ida, eles
 transformam o objeto do domínio numa linha. Na volta, montam o objeto pelo `rehydrate`, que não
@@ -50,6 +51,7 @@ Cada repositório implementa uma porta da camada de aplicação:
 | `WalletRepositoryPort` | `wallet/application/ports/` | `MikroOrmWalletRepository` |
 | `WagerTransactionRepositoryPort` | `wagering/application/ports/` | `MikroOrmWagerTransactionRepository` |
 | `OutboxRepositoryPort` | `core/application/ports/` | `MikroOrmOutboxRepository` |
+| `InboxRepositoryPort` | `core/application/ports/` | `MikroOrmInboxRepository` |
 
 Os métodos são poucos e dizem exatamente o que fazem no banco:
 
@@ -65,6 +67,9 @@ Os métodos são poucos e dizem exatamente o que fazem no banco:
 | `findByIdempotencyKey` e `findByExternalTransactionId` | `SELECT` sem lock |
 | `hasProcessedReversal` | `SELECT count(*)` das reversões processadas de uma referência |
 | `add` (outbox) | `INSERT` de todas as mensagens de uma vez |
+| `receive` (inbox) | `INSERT ... ON CONFLICT (consumer_name, message_id) DO NOTHING` |
+| `find` (inbox) | `SELECT` da mensagem pelo consumidor e pelo `messageId` |
+| `markProcessed` (inbox) | `UPDATE` da data de processamento |
 
 ### Por que escrevo com operações explícitas
 
@@ -84,7 +89,11 @@ Fiz assim por dois motivos:
 As consultas da API usam leitores separados, em `infrastructure/database/readers/`:
 `MikroOrmWalletReader` e `MikroOrmWagerTransactionReader`. Eles implementam as portas
 `WalletReaderPort` e `WagerTransactionReaderPort`, leem sem lock e fora de transação, porque uma
-consulta não decide nada sobre o saldo.
+consulta não decide nada sobre o saldo. Todas as leituras passam pelo `readOnlyQuery`, que cria o
+`EntityManager` da consulta e traduz a falha passageira do banco.
+
+As colunas que se repetem nos records, como o valor em `NUMERIC(20,2)`, a moeda e o hash, são
+definidas uma vez em `records/columns.ts`. Na volta, o `Money` é montado pelo `moneyFromColumns`.
 
 O que eu uso do MikroORM: o mapeamento das colunas, a conversão de tipos, o `transactional()`, o
 `LockMode.PESSIMISTIC_WRITE` e a tradução dos erros do driver em exceções com o nome da constraint.
@@ -114,7 +123,7 @@ acontecer. É a terceira barreira contra lost update, explicada na
 ## Unidade de trabalho
 
 Os casos de uso não conhecem o MikroORM. Eles recebem a porta `WageringUnitOfWorkPort`, que tem um
-único método, `run`. Ele abre uma transação SQL, entrega os três repositórios ligados a ela e faz o
+único método, `run`. Ele abre uma transação SQL, entrega os repositórios ligados a ela e faz o
 `COMMIT` no fim. Se qualquer coisa lançar erro, inclusive as triggers adiadas que rodam no
 `COMMIT`, tudo é desfeito.
 

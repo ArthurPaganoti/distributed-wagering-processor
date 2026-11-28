@@ -58,6 +58,7 @@ recusados, e somar mil vezes `"0.01"` dá exatamente `"10.00"`.
 | `isZero`, `isPositive` e `isNegative` | Dizem o sinal do valor |
 | `isLessThan` | Compara dois valores da mesma moeda |
 | `equals` | Diz se valor e moeda são iguais. Moedas diferentes nunca são iguais |
+| `amount` | O valor como texto, sempre com duas casas, como `"25.50"` |
 | `toJSON` e `toString` | Devolvem o formato do contrato e um texto como `25.50 BRL` |
 
 O `Money` é imutável: toda operação devolve uma instância nova, e a original nunca muda.

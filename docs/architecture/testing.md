@@ -5,9 +5,9 @@ São três grupos:
 | Comando | O que testa | Precisa do Docker? |
 |---|---|---|
 | `bun run test` | Testes de unidade, em `tests/unit/` | Não |
-| `bun run test:integration` | Banco e filas de verdade: migrations, comando de migrations, cada garantia do schema, repositórios, submissão de transações com concorrência real, filas e DLQ | Sim |
+| `bun run test:integration` | Banco e filas de verdade: migrations, comando de migrations, cada garantia do schema, repositórios, submissão de transações com concorrência real, filas, DLQ e o worker com filas temporárias | Sim |
 | `bun run test:end-to-end` | A aplicação inteira subindo, inclusive como processo separado e com a autenticação ligada | Sim |
-| `bun run test:scenarios` | A API de verdade, em três instâncias, contra o Postgres: todos os casos de sucesso e de erro, concorrência, quedas e invariantes | Sim |
+| `bun run test:scenarios` | A API e o worker de verdade, três instâncias de cada, contra o Postgres e o MiniStack: todos os casos de sucesso e de erro, concorrência, quedas e invariantes | Sim |
 
 Nos testes de integração e end-to-end, nada de banco ou fila é substituído por mock: eles conversam
 com o Postgres e o MiniStack do `docker-compose.yml`, como o desafio exige. Só os testes de unidade
@@ -37,7 +37,7 @@ novos, e o banco de testes é recriado pelas migrations no começo.
 
 O `bun run test:scenarios` roda o `tests/scenarios/api-scenarios.ts`. Ele recria o banco de testes,
 sobe três instâncias da API como processos separados e manda as chamadas por HTTP, alternando entre
-as três. Cada cenário confere a resposta e, quando importa, o que ficou gravado no Postgres. No fim,
+as três. Depois, cria filas próprias para o cenário, sobe três workers e manda mensagens pela fila. Cada cenário confere a resposta e, quando importa, o que ficou gravado no Postgres. No fim,
 ele mostra `ok` ou `FALHOU` em cada cenário e sai com erro se algum falhar.
 
 | Grupo | O que cobre |
@@ -50,14 +50,17 @@ ele mostra `ok` ou `FALHOU` em cada cenário e sai com erro se algum falhar.
 | Ledger | Paginação, cursor estável enquanto entram movimentos, leitura durante escritas, wallet aberta com zero |
 | Concorrência | As duas apostas de `80.00` sobre `100.00` dez vezes em instâncias diferentes, a mesma aposta 50 vezes, 30 apostas disputando o saldo, 20 wallets em paralelo, estornos simultâneos |
 | Quedas | As três instâncias reiniciadas, uma instância morta com `kill -9` no meio de 300 apostas, o Postgres parado e de volta, uma instância sem banco |
+| Fila | Cada tipo pela fila, entrega repetida, a mesma aposta em 50 mensagens nos três workers, as duas apostas de `80.00` pela fila, fila e API com a mesma chave nos dois sentidos, fila e API ao mesmo tempo na mesma wallet, cada motivo de DLQ, rejeição e pendente sem DLQ |
+| Quedas do worker | Um worker morto com `kill -9` no meio de 200 mensagens, SIGTERM nos três no meio de 150 mensagens, o Postgres parado enquanto as mensagens chegam |
 | Invariantes no banco | Saldo igual ao ledger em toda wallet, nenhum saldo negativo, versões sem buraco, um lançamento por transação que mexe no saldo, nenhuma reversão dupla, um evento por resultado, colunas de dinheiro em `numeric(20,2)` e ledger que não aceita alteração |
 
-Dois cenários mexem no ambiente local: o de `kill -9` mata uma das instâncias que o próprio script
-subiu, e o do Postgres para o container `wagering-postgres` e liga de novo, mesmo se o cenário falhar.
+Alguns cenários mexem no ambiente local: os de `kill -9` e de SIGTERM matam processos que o próprio
+script subiu, e os do Postgres param o container `wagering-postgres` e ligam de novo, mesmo se o
+cenário falhar. As filas do cenário são temporárias e apagadas no fim.
 Os dados ficam no volume do Docker.
 
-O cenário do `kill -9` confere que a instância morreu com pedidos em andamento e com parte das
-apostas já confirmada. Sem essa conferência, ele passaria mesmo se a instância morresse antes da
+Os cenários de queda conferem que o processo morreu com trabalho em andamento e com parte dele já
+confirmada. Sem essa conferência, ele passaria mesmo se a instância morresse antes da
 primeira aposta, sem provar nada.
 
 Os testes usam um banco separado, o `wagering_test`, que eles mesmos criam se não existir. Assim, rodar os

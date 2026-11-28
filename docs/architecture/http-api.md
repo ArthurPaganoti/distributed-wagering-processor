@@ -47,8 +47,9 @@ saldo possível. O pedido é válido, mas a regra de negócio não deixa aplicá
 Reenviar com a mesma chave depois de um `500` ou `503` é seguro: se a transação foi confirmada antes
 da falha, o reenvio é um replay; se não foi, ela é processada agora.
 
-Uma transação `FAILED` responde `500`. Esse estado ainda não é produzido pela API; ele chega com o
-consumidor da fila.
+Uma transação `FAILED` responde `500`. A API não produz esse estado: ele vem do consumidor da fila,
+quando uma mensagem esgota as tentativas. Um pedido pela API com a mesma chave devolve esse
+resultado.
 
 ### Formato do erro
 

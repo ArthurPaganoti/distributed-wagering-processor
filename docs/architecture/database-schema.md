@@ -88,8 +88,9 @@ mesmo usuário da aplicação. A trigger vale para todo mundo.
 | Uma mensagem é processada uma vez por consumidor | Chave primária `(consumer_name, message_id)` |
 | Hash do payload no formato SHA-256 | `CHECK` |
 
-O consumidor vai gravar a mensagem com `INSERT ... ON CONFLICT DO NOTHING`. Se nada for gravado, a
-mensagem já foi vista, e basta confirmar o recebimento na fila sem processar de novo.
+O consumidor grava a mensagem com `INSERT ... ON CONFLICT DO NOTHING`, na mesma transação SQL da
+transação de aposta. Se nada for gravado, a mensagem já foi vista, e basta confirmar o recebimento
+na fila sem processar de novo (veja [consumidor da fila](queue-consumer.md#inbox)).
 
 ## outbox_messages
 

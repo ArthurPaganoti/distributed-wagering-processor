@@ -32,7 +32,7 @@ stateDiagram-v2
 | `PENDING_REFERENCE` | Esperando a transação que ela referencia chegar |
 | `PROCESSED` | Aplicada. Terminal |
 | `REJECTED` | Recusada por uma regra de negócio. Terminal |
-| `FAILED` | Erro permanente de infraestrutura. Terminal, e fica registrada para auditoria |
+| `FAILED` | Erro permanente de infraestrutura. Terminal, e fica registrada para auditoria. Quem grava é o consumidor da fila, quando uma mensagem esgota as tentativas (veja [consumidor da fila](queue-consumer.md#retry-e-limite-de-tentativas)) |
 
 As transições ficam numa tabela (`allowedStatusTransitions`), e um único método privado,
 `transitionTo`, confere a tabela antes de mudar o estado. Não usei o padrão State com uma classe

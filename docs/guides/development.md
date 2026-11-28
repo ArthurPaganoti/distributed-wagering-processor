@@ -8,13 +8,15 @@ Como trabalhar no projeto no dia a dia.
 |---|---|
 | `bun run dev` | Sobe a API e reinicia a cada alteração |
 | `bun run start` | Sobe a API |
+| `bun run dev:worker` | Sobe o worker da fila e reinicia a cada alteração |
+| `bun run start:worker` | Sobe o worker da fila |
 | `bun run typecheck` | Confere os tipos do TypeScript |
 | `bun run lint` | Roda o lint |
 | `bun run format` | Formata o código com o Prettier |
 | `bun run test` | Testes de unidade |
 | `bun run test:integration` | Testes de integração, com Postgres e MiniStack de verdade |
 | `bun run test:end-to-end` | Testes da aplicação inteira subindo |
-| `bun run test:scenarios` | Sobe três instâncias da API e testa todos os cenários por HTTP |
+| `bun run test:scenarios` | Sobe três instâncias da API e três workers e testa todos os cenários |
 | `bun run openapi:export` | Gera de novo o `docs/swagger/openapi.json` |
 | `bun run migration:create --name=nome_da_migration` | Cria uma migration nova, vazia |
 | `bun run migration:up` | Aplica as migrations pendentes |

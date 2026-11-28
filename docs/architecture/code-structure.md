@@ -24,7 +24,10 @@ src/
       application/
       presentation/
   root.module.ts
+  worker.module.ts
+  wager-submission.providers.ts
   main.ts
+  worker.ts
   export-openapi.ts
 infrastructure/
   authentication/
@@ -70,21 +73,27 @@ não pode acontecer.
 
 O custo é pequeno: o build compila as duas pastas (`tsconfig.build.json`) e os imports de
 `src/` para a infraestrutura saem da pasta (`../infrastructure/...`). Esse é o único sentido
-permitido, e só o módulo raiz e os pontos de entrada (`main.ts` e `export-openapi.ts`) fazem
-isso, para montar a aplicação.
+permitido, e só os módulos raiz (`root.module.ts` e `worker.module.ts`) e os pontos de entrada
+(`main.ts`, `worker.ts` e `export-openapi.ts`) fazem isso, para montar a aplicação.
+
+São dois processos saídos do mesmo código: a API (`main.ts` com o `RootModule`) e o worker
+(`worker.ts` com o `WorkerModule`). Os casos de uso que os dois usam são montados num lugar só, o
+`wager-submission.providers.ts`, para os dois nunca divergirem.
 
 As pastas vão aparecendo conforme o código delas é escrito. Hoje já existem:
 
 - o `core/`, com o `Money`, a base dos eventos de integração, a `OutboxMessage`, os erros de
   domínio e de aplicação, as portas compartilhadas, a autenticação, o Swagger e as peças comuns da
-  API: o filtro de erros, a validação, o dinheiro e o correlation id;
+  API: o filtro de erros, a validação, o dinheiro e o correlation id, além da `InboxMessage` e dos
+  tipos comuns da fila;
 - o módulo `health/`;
 - `wallet/`, com o domínio (`Wallet`, `WalletLedgerEntry` e o evento `WalletBalanceChanged`), na
   aplicação as portas do repositório e do leitor, os erros e as consultas, e as rotas de consulta
   da wallet;
 - `wagering/`, com o domínio (`WagerTransaction` e os seus três eventos), na aplicação as portas, o
-  `WagerTransactionProcessor` e os casos de uso de submissão, de abertura da wallet e de consulta, e
-  as rotas de transação e de abertura da wallet.
+  `WagerTransactionProcessor` e os casos de uso de submissão, de registro de falha, de abertura da
+  wallet e de consulta, e as entradas: as rotas de transação e de abertura da wallet e o consumidor
+  da fila, em `presentation/queue/`.
 
 A abertura da wallet fica em `wagering/`, e não em `wallet/`, porque ela cria a transação interna
 `OPENING`, que é do contexto de apostas. Pelo mesmo motivo, a rota `POST /wallets` fica em
@@ -109,6 +118,10 @@ Algumas escolhas de nome:
   com `interface` do TypeScript.
 - **`database/`** para tudo que é banco: configuração do MikroORM, migrations e repositórios. O
   módulo do NestJS correspondente é o `DatabaseModule`.
+- **Uma função só para o que se repete.** O que mais de um lugar precisa fica numa função
+  compartilhada: `errorCodeOf`, `copyDate`, `canonicalJsonOf`, `sha256Of`,
+  `exponentialBackoffDelay`, `assertActsForOwnProvider` e as funções da inbox (`receiveDelivery` e
+  `completeDelivery`) no `core/`, e `isUniqueViolationOf` e `readOnlyQuery` na infraestrutura.
 - **Records, e não entities.** As classes que o MikroORM mapeia se chamam `WalletRecord`,
   `WagerTransactionRecord` e assim por diante, para não confundir com as entidades do domínio. A
   explicação está em [persistência](persistence.md).

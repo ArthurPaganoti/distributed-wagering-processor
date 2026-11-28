@@ -31,6 +31,9 @@ e mostra mensagens de erro claras.
   fazer a aplicação conectar no banco errado sem ninguém perceber.
 - `AWS_ENDPOINT_URL` é opcional. Localmente aponta para o MiniStack; sem ele, o SDK usa a AWS
   de verdade.
+- `SQS_MAXIMUM_RECEIVE_COUNT`, `SQS_RETRY_BASE_DELAY_SECONDS` e `SQS_WAIT_TIME_SECONDS` têm
+  padrão (`5`, `1` e `20`), explicados em [consumidor da fila](queue-consumer.md#configuração). O
+  `SQS_MAXIMUM_RECEIVE_COUNT` também é usado pelo compose na DLQ, então os dois ficam iguais.
 - `AUTH_MODE` por enquanto só aceita `disabled`, já que a autenticação não foi implementada
   (veja [autenticação](authentication.md)).
 - `AWS_REGION` fica como `us-east-1`. No MiniStack a região não muda nada, e essa é a região
@@ -45,7 +48,7 @@ A configuração é dividida em três partes, cada uma com as suas variáveis:
 |---|---|---|
 | `ApplicationConfiguration` | `NODE_ENV`, `PORT`, `LOG_LEVEL`, `AUTH_MODE` | O `main.ts` e a autenticação |
 | `DatabaseConfiguration` | `POSTGRES_*` | O banco e o comando de migrations |
-| `AwsConfiguration` | `AWS_*` e os nomes das filas | A mensageria |
+| `AwsConfiguration` | `AWS_*`, os nomes das filas e as variáveis `SQS_*` do consumidor | A mensageria e o worker |
 
 Assim, cada parte da aplicação recebe só o que precisa. O banco nunca vê as credenciais da AWS,
 e o comando de migrations funciona só com as variáveis do Postgres.

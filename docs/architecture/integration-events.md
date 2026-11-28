@@ -17,7 +17,7 @@ classe abstrata, `IntegrationEvent<T>`, com uma subclasse concreta por evento, c
 | `version` | A versão do formato do `data`, também definida na subclasse |
 | `aggregateId` | O id da wallet ou da transação que originou o evento |
 | `correlationId` | Liga todos os eventos e logs de um mesmo pedido do provedor |
-| `causationId` | O que causou o evento, como o `messageId` da fila. É opcional |
+| `causationId` | O que causou o evento: o `messageId`, quando a transação veio da fila. Pela API, não existe |
 | `occurredAt` | Quando aconteceu |
 | `data` | Os dados do evento |
 
@@ -25,8 +25,9 @@ O `eventType` e a `version` ficam no tipo de cada evento, e não numa string sol
 criado. Assim, não há como escrever o nome errado.
 
 O construtor é protegido: um evento só nasce pela factory `from` da sua subclasse. O `toJSON`
-devolve o envelope que vai para a outbox, com a data em ISO-8601. Quando não existe `causationId`,
-o campo fica fora do envelope.
+devolve o envelope que vai para a outbox, com a data em ISO-8601 e uma cópia do `data`
+(`structuredClone`), para que quem recebe o envelope não consiga alterar o evento. Quando não existe
+`causationId`, o campo fica fora do envelope.
 
 ## Os quatro eventos
 

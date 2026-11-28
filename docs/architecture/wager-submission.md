@@ -2,7 +2,7 @@
 
 O `SubmitWagerTransactionUseCase` recebe uma operação do provedor (aposta, prêmio, perda, estorno
 ou rollback) e a aplica. É o mesmo caso de uso para a entrada HTTP, explicada em
-[API HTTP](http-api.md), e para a fila, que chega num passo próprio. Ele fica em `src/modules/wagering/application/use-cases/`.
+[API HTTP](http-api.md), e para a fila, explicada em [consumidor da fila](queue-consumer.md). Ele fica em `src/modules/wagering/application/use-cases/`.
 
 ## O fluxo
 
@@ -46,8 +46,8 @@ sequenceDiagram
 ```
 
 Ou tudo é confirmado junto, ou nada é: a transação, o saldo, o lançamento e os eventos da outbox.
-O desafio pede também o registro da inbox nessa mesma transação quando a entrada for a fila; ele
-entra junto com o consumidor.
+Quando a entrada é a fila, o registro da inbox entra na mesma transação, antes do lock da wallet.
+Ele está explicado em [consumidor da fila](queue-consumer.md#inbox).
 
 ## A ordem dos locks
 
@@ -150,8 +150,8 @@ Na mesma transação, entram na outbox:
 | `REJECTED` | `WagerTransactionRejected` |
 | `PENDING_REFERENCE` | `WagerTransactionPendingReference` |
 
-Os eventos levam o `correlationId` do pedido e, quando houver, o `causationId`, que vai ser o
-`messageId` da fila.
+Os eventos levam o `correlationId` do pedido e, quando a transação vem da fila, o `causationId`, que é
+o `messageId` da mensagem.
 
 Se o processador recebe uma transação que já está em `PENDING_REFERENCE` e a referência continua
 faltando, nada muda e nenhum evento sai. Isso é para o worker, que vai tentar de novo várias vezes.
@@ -233,5 +233,5 @@ Todos terminam conferindo que o saldo da wallet é igual ao saldo reconstruído 
 
 ## O que vem depois
 
-O consumidor da fila com a inbox, o publisher da outbox e o worker de `PENDING_REFERENCE`, que vai
-reaproveitar o `WagerTransactionProcessor`.
+O publisher da outbox e o worker de `PENDING_REFERENCE`, que vai reaproveitar o
+`WagerTransactionProcessor`.
