@@ -106,14 +106,13 @@ esperar ou rejeitar com um código. As conferências seguem esta ordem:
 O dono é conferido primeiro de propósito: uma transação de outro jogador nunca deve revelar nada
 sobre ela, nem o tipo.
 
-Dois casos ficam fora do domínio, porque dependem de consultar o banco. Eles chegam com o caso de
-uso de submissão:
+Dois casos ficam fora do domínio, porque dependem de consultar o banco:
 
 - **Referência inexistente:** o caso de uso vai marcar a transação como `PENDING_REFERENCE`, e o
   worker vai tentar de novo. Esgotadas as tentativas, ela vai ser rejeitada com
   `REFERENCE_NOT_FOUND`.
-- **Referência já revertida:** vai virar `ALREADY_REVERSED`, garantido por um índice único no
-  banco.
+- **Referência já revertida:** o índice único `wager_transactions_single_reversal` já impede a
+  segunda reversão no banco. O caso de uso vai transformar esse erro em `ALREADY_REVERSED`.
 
 ## Códigos de falha
 
@@ -193,9 +192,11 @@ estão explicados em [eventos de integração](integration-events.md).
 
 ## O que vem depois
 
-Este passo é só o domínio. O resto chega junto com o caso de uso de submissão:
+A tabela `wager_transactions` já existe, com os `UNIQUE` de idempotência e de reversão única, os
+`CHECK` dos tipos, estados e códigos e a trigger que impede mudar uma transação terminal. Ela está
+explicada em [schema do banco](database-schema.md).
 
-- a tabela, os `UNIQUE` de idempotência e de reversão única;
-- o `CHECK` dos estados e a trigger que impede mudar uma transação terminal;
+Chegam com o caso de uso de submissão:
+
 - o cálculo do SHA-256;
 - o worker de `PENDING_REFERENCE`, com o limite de tentativas.

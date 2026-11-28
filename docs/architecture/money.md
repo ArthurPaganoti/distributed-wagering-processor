@@ -63,8 +63,7 @@ recusados, e somar mil vezes `"0.01"` dá exatamente `"10.00"`.
 O `Money` é imutável: toda operação devolve uma instância nova, e a original nunca muda.
 
 Resultados negativos são possíveis por dentro, por exemplo saldo menos aposta. Quem garante que o
-saldo nunca fica negativo é a wallet e, quando as tabelas chegarem, também o banco, com uma
-constraint.
+saldo nunca fica negativo é a wallet e também o banco, com o `CHECK (balance >= 0)`.
 
 O limite de 18 dígitos inteiros vale também para os resultados, e não só para a entrada. Se uma
 soma ou subtração passar de `999999999999999999.99`, para cima ou para baixo, o `Money` lança

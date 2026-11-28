@@ -79,14 +79,14 @@ valor zero são recusados, e nada muda quando uma operação é recusada. Com sa
 zero, a abertura já devolve o lançamento `CREDIT` da transação interna `OPENING`.
 
 O lançamento é imutável de verdade: confere a própria conta ao ser criado, não tem nada que possa
-mudar e é congelado. Ele guarda a versão da wallet depois do movimento, que no banco vai ter um
+mudar e é congelado. Ele guarda a versão da wallet depois do movimento, que no banco tem um
 `UNIQUE` para barrar lost update mesmo que o lock falhe.
 
 A wallet só conhece `InsufficientFundsError`. Quem transforma isso em `INSUFFICIENT_FUNDS` (aposta)
 ou `REVERSAL_WOULD_OVERDRAW` (reversão) é o caso de uso de apostas, para que `wallet/` não conheça
 `wagering/`.
 
-A regra de no máximo uma wallet por jogador e moeda vai ficar no banco, com um `UNIQUE (player_id,
+A regra de no máximo uma wallet por jogador e moeda fica no banco, com um `UNIQUE (player_id,
 currency)`, porque só ele enxerga todas as wallets, inclusive entre várias instâncias.
 
 Detalhes: [docs/architecture/wallet-and-ledger.md](docs/architecture/wallet-and-ledger.md)
@@ -110,7 +110,7 @@ A referência precisa ser do mesmo provedor, jogador, wallet e rodada, ter um ti
 moeda e, nas reversões, o mesmo valor. Toda rejeição carrega um código estável, e uma referência só
 pode ser revertida uma vez, por qualquer tipo de reversão. Essa é uma interpretação mais estrita
 que a do desafio, para impedir que um `REFUND` e um `ROLLBACK` da mesma aposta creditem duas vezes.
-Essa regra vai ser garantida por um índice único no banco, que chega com as tabelas.
+Essa regra é garantida por um índice único no banco.
 
 A transação guarda o saldo observado, para o replay devolver o resultado original sem recalcular.
 O hash de idempotência sai de um JSON canônico só com os campos de negócio, com as chaves ordenadas.
@@ -158,6 +158,26 @@ ao mesmo tempo.
 
 Detalhes: [docs/architecture/database-and-migrations.md](docs/architecture/database-and-migrations.md)
 
+## Schema do banco
+
+São cinco tabelas: `wallets`, `wager_transactions`, `wallet_ledger_entries`, `inbox_messages` e
+`outbox_messages`. As garantias do desafio estão no schema:
+- `UNIQUE` para a wallet por jogador e moeda, a idempotency key, o id externo, o lançamento por
+  transação e a versão da wallet;
+- `CHECK` para saldo nunca negativo, a conta de cada lançamento, os tipos, os estados e os códigos;
+- índice único parcial para a reversão única;
+- triggers que deixam o ledger imutável, impedem mudar uma transação terminal e conferem que cada
+  lançamento continua o anterior.
+
+As regras que envolvem mais de uma tabela, como "o saldo bate com o último lançamento" e "toda
+transação processada que mexe no saldo tem lançamento", são triggers adiadas, que rodam no
+`COMMIT`. Juntas, elas garantem que nenhum saldo muda sem lançamento e que nenhum lançamento existe
+sem a mudança de saldo.
+
+Cada garantia tem um teste de integração que tenta quebrá-la no Postgres de verdade.
+
+Detalhes: [docs/architecture/database-schema.md](docs/architecture/database-schema.md)
+
 ## Health checks e documentação da API
 
 `GET /health/live` diz se o processo está de pé, sem consultar nada externo. `GET /health/ready`
@@ -176,6 +196,7 @@ Detalhes: [docs/architecture/health-and-api-documentation.md](docs/architecture/
 
 Três grupos: unidade, integração e end-to-end. Nada de banco ou fila é substituído por mock; os
 testes de integração e end-to-end usam o Postgres e o MiniStack de verdade. Os testes rodam num
-banco separado, o `wagering_test`, para nunca mexer nos dados de desenvolvimento.
+banco separado, o `wagering_test`, para nunca mexer nos dados de desenvolvimento. Cada garantia do
+schema tem um teste que tenta quebrá-la, dentro de uma transação desfeita no final.
 
 Detalhes: [docs/architecture/testing.md](docs/architecture/testing.md)

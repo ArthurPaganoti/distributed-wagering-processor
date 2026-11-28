@@ -56,8 +56,8 @@ deixa o saldo em `0.00`.
 A `version` começa em 1 na abertura e sobe 1 a cada movimento. Como todo movimento tem valor maior
 que zero, a versão só sobe quando o saldo muda, como o desafio pede.
 
-Cada lançamento guarda a versão que a wallet passou a ter depois dele. No banco, essa coluna vai
-ter um `UNIQUE (wallet_id, wallet_version)`. Se algum dia duas operações concorrentes partirem do
+Cada lançamento guarda a versão que a wallet passou a ter depois dele. No banco, essa coluna tem
+um `UNIQUE (wallet_id, wallet_version)`. Se algum dia duas operações concorrentes partirem do
 mesmo saldo, as duas vão tentar gravar a mesma versão, e o banco recusa a segunda. É uma segunda
 barreira contra lost update, além do lock por wallet.
 
@@ -94,7 +94,7 @@ instância é congelada com `Object.freeze`: tentar mudar um campo ou acrescenta
 As datas recebidas são copiadas, para que ninguém mude o lançamento por fora alterando o `Date`
 original.
 
-No banco, a imutabilidade vai ser garantida por uma trigger que recusa `UPDATE` e `DELETE`.
+No banco, a imutabilidade é garantida por triggers que recusam `UPDATE`, `DELETE` e `TRUNCATE`.
 
 ## Aposta sem saldo e reversão sem saldo
 
@@ -130,14 +130,10 @@ está explicado em [eventos de integração](integration-events.md).
 
 ## O que vem depois
 
-Este passo é só o domínio. O resto chega junto com os casos de uso:
-
-- as tabelas e as constraints: `UNIQUE (player_id, currency)`, para no máximo uma wallet por
-  jogador e moeda; `CHECK (balance >= 0)`; a conta do lançamento; `UNIQUE (wallet_id,
-  transaction_id)`, para no máximo um lançamento por transação; e `UNIQUE (wallet_id,
-  wallet_version)`;
-- a trigger de imutabilidade do ledger;
-- o `SELECT ... FOR UPDATE` por wallet.
+As tabelas `wallets` e `wallet_ledger_entries` já existem, com todas as garantias no banco. Elas
+estão explicadas em [schema do banco](database-schema.md).
 
 A regra de uma wallet por jogador e moeda fica no banco, e não na `Wallet`, porque uma wallet
 sozinha não sabe se já existe outra. Só o banco enxerga todas, inclusive entre várias instâncias.
+
+O `SELECT ... FOR UPDATE` por wallet chega com os casos de uso.

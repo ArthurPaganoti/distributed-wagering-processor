@@ -92,5 +92,6 @@ dentro da janela de cinco minutos do SQS FIFO.
 
 ## O que vem depois
 
-Este passo é só o domínio. A tabela da outbox, o `OutboxMessage` e o worker que publica os eventos
-com vários publishers ao mesmo tempo chegam junto com o caso de uso de submissão e com o worker.
+A tabela `outbox_messages` já existe (veja [schema do banco](database-schema.md)). O
+`OutboxMessage` e o worker que publica os eventos com vários publishers ao mesmo tempo chegam junto
+com o caso de uso de submissão e com o worker.

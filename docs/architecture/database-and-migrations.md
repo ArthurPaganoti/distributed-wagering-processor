@@ -41,8 +41,13 @@ Algumas regras:
 - **Tudo ou nada.** As migrations pendentes rodam numa única transação. Se uma falhar, nenhuma é
   aplicada.
 - **Histórico na tabela `schema_migrations`.**
+- **Migration commitada não se edita.** Quem já aplicou a versão antiga não recebe a mudança, e o
+  `down` novo pode nem conseguir desfazer o que a versão antiga criou. Qualquer mudança depois do
+  commit vai numa migration nova.
 - **A aplicação não roda migrations ao subir.** Com três ou mais instâncias subindo juntas, todas
   tentariam migrar ao mesmo tempo. Migrar é um passo separado, feito antes de subir a aplicação.
 
-A primeira migration só define o fuso do banco como UTC. Ela existe para provar que o fluxo
-inteiro funciona antes de criar as tabelas de verdade.
+A primeira migration define o fuso do banco como UTC. As seguintes criam uma tabela cada, na ordem
+das chaves estrangeiras: `wallets`, `wager_transactions`, `wallet_ledger_entries`,
+`inbox_messages` e `outbox_messages`. O que cada tabela garante está em
+[schema do banco](database-schema.md).

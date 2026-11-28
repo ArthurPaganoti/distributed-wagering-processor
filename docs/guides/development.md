@@ -26,11 +26,19 @@ Os testes de integração e end-to-end precisam do `docker compose up -d --wait`
 Gere o arquivo pelo comando, para que ele já nasça com a data e a hora no nome:
 
 ```bash
-bun run migration:create --name=create_wallets
+bun run migration:create --name=add_reconciliation_runs
 ```
 
 Escreva o SQL no `up` e o caminho de volta no `down`. Toda migration precisa ser reversível, e o
 teste de migrations confere isso aplicando tudo, desfazendo tudo e aplicando de novo.
+
+Dois cuidados:
+
+- **Uma migration por vez.** O nome leva a data e a hora com segundos. Duas migrations criadas no
+  mesmo segundo ficam em ordem alfabética, e isso pode inverter a ordem certa, por exemplo criando
+  uma chave estrangeira antes da tabela que ela referencia. Confira a ordem dos arquivos depois de
+  gerar.
+- **Migration commitada não se edita.** Qualquer mudança depois do commit vai numa migration nova.
 
 Os detalhes estão em [banco de dados e migrations](../architecture/database-and-migrations.md).
 
