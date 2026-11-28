@@ -9,7 +9,7 @@ cada tipo de erro.
 
 O worker é um ponto de entrada próprio, o `src/worker.ts`. Ele monta o `WorkerModule`, que tem o
 banco, a fila e os casos de uso, mas nenhuma rota HTTP. O mesmo processo também roda o
-[publisher da outbox](outbox-publisher.md). A API e o worker são processos separados,
+[publisher da outbox](outbox-publisher.md) e o [worker de pendentes](pending-references.md). A API e o worker são processos separados,
 saem do mesmo código e podem ter quantas instâncias forem precisas.
 
 | Comando | O que faz |
@@ -83,7 +83,7 @@ diferentes ou uma pela fila e outra pela API.
 
 | Situação | O que o worker faz | Por quê |
 |---|---|---|
-| Processada, rejeitada por regra de negócio ou esperando a referência | Apaga da fila (ack) | O resultado está gravado e é definitivo |
+| Processada, rejeitada por regra de negócio ou esperando a referência | Apaga da fila (ack) | O resultado está gravado. A que espera a referência é tentada de novo pelo worker de pendentes, sem precisar da mensagem |
 | Entrega repetida | Apaga da fila | A inbox mostra que ela já foi processada |
 | Mensagem inválida, conflito, wallet inexistente, `AMOUNT_OUT_OF_RANGE`, `INBOX_MESSAGE_CONFLICT` | Manda para a DLQ na hora, com o motivo | Tentar de novo nunca vai dar certo, e sem a DLQ a mensagem sumiria sem registro |
 | Falha passageira (`TEMPORARILY_UNAVAILABLE`, `CONCURRENT_WALLET_UPDATE`) ou erro inesperado | Devolve para a fila com backoff | Pode dar certo na próxima tentativa |
@@ -124,7 +124,7 @@ No SIGTERM ou no SIGINT, o worker:
 2. termina a mensagem que está processando, com o ack;
 3. devolve as outras mensagens do lote para a fila (`ChangeMessageVisibility` com zero), para outro
    worker pegar na hora;
-4. para o publisher da outbox depois da rodada em andamento;
+4. para o publisher da outbox e o worker de pendentes depois da rodada em andamento de cada um;
 5. fecha o banco e a fila e sai com o código 0.
 
 Uma mensagem nunca é cortada no meio: ou ela termina, ou volta para a fila sem efeito.

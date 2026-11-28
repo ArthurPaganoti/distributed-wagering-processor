@@ -99,7 +99,7 @@ O resultado do caso de uso tem `transactionId`, `status`, `balance` (o saldo obs
 ## As regras, com a wallet travada
 
 As regras ficam no `WagerTransactionProcessor` (`wagering/application/services/`), separado do caso
-de uso porque o worker de `PENDING_REFERENCE` vai usar o mesmo caminho. A ordem é:
+de uso porque o worker de `PENDING_REFERENCE` usa o mesmo caminho. A ordem é:
 
 | Ordem | Conferência | Se falhar |
 |---|---|---|
@@ -154,7 +154,8 @@ Os eventos levam o `correlationId` do pedido e, quando a transação vem da fila
 o `messageId` da mensagem.
 
 Se o processador recebe uma transação que já está em `PENDING_REFERENCE` e a referência continua
-faltando, nada muda e nenhum evento sai. Isso é para o worker, que vai tentar de novo várias vezes.
+faltando, nada muda e nenhum evento sai. Isso é para o worker de pendentes, que conta a tentativa
+e agenda a próxima (veja [referências pendentes](pending-references.md)).
 
 ## O que não vira transação gravada
 
@@ -164,7 +165,7 @@ faltando, nada muda e nenhum evento sai. Isso é para o worker, que vai tentar d
 | Provedor diferente do autenticado | `AUTH_PROVIDER_MISMATCH` | O chamador não pode agir por outro provedor |
 | Wallet inexistente | `WALLET_NOT_FOUND` | A chave estrangeira exige que a wallet exista. Reenviar o mesmo pedido dá o mesmo erro |
 | Conflito de idempotência | `IDEMPOTENCY_KEY_CONFLICT` e `EXTERNAL_TRANSACTION_CONFLICT` | Já existe uma transação gravada para aquela chave ou id |
-| Crédito acima do maior saldo possível | `AMOUNT_OUT_OF_RANGE` | O `Money` recusa o resultado, e a transação SQL é desfeita |
+| Crédito acima do maior saldo possível | `AMOUNT_OUT_OF_RANGE` | O `Money` recusa o resultado, e a transação SQL é desfeita. Se a transação já estava gravada esperando a referência, o worker de pendentes grava a rejeição com esse código (veja [referências pendentes](pending-references.md#o-que-pode-acontecer-em-cada-tentativa)) |
 
 O status HTTP de cada um está em [API HTTP](http-api.md#status-http).
 
@@ -233,5 +234,7 @@ Todos terminam conferindo que o saldo da wallet é igual ao saldo reconstruído 
 
 ## O que vem depois
 
-O worker de `PENDING_REFERENCE`, que vai reaproveitar o `WagerTransactionProcessor`. Os eventos que
-a submissão grava já são publicados pelo [publisher da outbox](outbox-publisher.md).
+A reconciliação, que confere se o saldo de cada wallet bate com o ledger. O worker de pendentes já
+reaproveita o `WagerTransactionProcessor` (veja [referências pendentes](pending-references.md)), e
+os eventos que a submissão grava já são publicados pelo
+[publisher da outbox](outbox-publisher.md).

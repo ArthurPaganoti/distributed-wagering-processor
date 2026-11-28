@@ -36,6 +36,10 @@ e mostra mensagens de erro claras.
   `SQS_MAXIMUM_RECEIVE_COUNT` também é usado pelo compose na DLQ, então os dois ficam iguais.
 - `OUTBOX_LEASE_SECONDS` e `OUTBOX_POLL_INTERVAL_MILLISECONDS` têm padrão (`30` e `500`),
   explicados em [publisher da outbox](outbox-publisher.md#configuração).
+- As variáveis `PENDING_REFERENCE_*` têm padrão (10 tentativas, de 1 segundo a 5 minutos, lease de
+  30 segundos e intervalo de 500 ms), explicados em
+  [referências pendentes](pending-references.md#configuração). O maior intervalo não pode ser
+  menor que o primeiro.
 - `AUTH_MODE` por enquanto só aceita `disabled`, já que a autenticação não foi implementada
   (veja [autenticação](authentication.md)).
 - `AWS_REGION` fica como `us-east-1`. No MiniStack a região não muda nada, e essa é a região
@@ -44,18 +48,23 @@ e mostra mensagens de erro claras.
 
 ## Uma configuração por assunto
 
-A configuração é dividida em três partes, cada uma com as suas variáveis:
+A configuração é dividida em quatro partes, cada uma com as suas variáveis:
 
 | Classe | Variáveis | Quem usa |
 |---|---|---|
 | `ApplicationConfiguration` | `NODE_ENV`, `PORT`, `LOG_LEVEL`, `AUTH_MODE` | O `main.ts` e a autenticação |
 | `DatabaseConfiguration` | `POSTGRES_*` | O banco e o comando de migrations |
 | `AwsConfiguration` | `AWS_*`, os nomes das filas e as variáveis `SQS_*` do consumidor | A mensageria e o worker |
+| `WorkerConfiguration` | `OUTBOX_*` e `PENDING_REFERENCE_*` | Os loops do worker: o publisher da outbox e o worker de pendentes |
+
+As variáveis do publisher ficavam na `AwsConfiguration` quando ele foi criado. Mudei para a
+`WorkerConfiguration` quando o worker de pendentes chegou, porque nenhuma das duas é da AWS: o
+lease e o intervalo valem para qualquer fila, e o worker de pendentes só fala com o banco.
 
 Assim, cada parte da aplicação recebe só o que precisa. O banco nunca vê as credenciais da AWS,
 e o comando de migrations funciona só com as variáveis do Postgres.
 
-Ao subir, a aplicação valida as três juntas e junta todos os problemas numa mensagem só, então
+Ao subir, a aplicação valida as quatro juntas e junta todos os problemas numa mensagem só, então
 quem configura não precisa corrigir um erro de cada vez. Ninguém lê `process.env` fora dessas
 classes.
 
@@ -66,10 +75,11 @@ infrastructure/configuration/
   application/
   database/
   aws/
+  worker/
   environment/
   errors/
   configuration.module.ts
 ```
 
-`environment/` guarda o que as três partes compartilham, como a regra de porta válida e de texto
-obrigatório. `errors/` guarda o `InvalidConfigurationError`.
+`environment/` guarda o que as quatro partes compartilham, como a regra de porta válida, de texto
+obrigatório e de número inteiro dentro de um intervalo. `errors/` guarda o `InvalidConfigurationError`.

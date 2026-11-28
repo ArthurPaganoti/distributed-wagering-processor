@@ -54,6 +54,7 @@ Algumas regras:
 A primeira migration define o fuso do banco como UTC. As cinco seguintes criam uma tabela cada, na
 ordem das chaves estrangeiras: `wallets`, `wager_transactions`, `wallet_ledger_entries`,
 `inbox_messages` e `outbox_messages`. Depois, uma acrescenta o código de rejeição
-`WALLET_OWNER_MISMATCH` ao `CHECK` dos códigos, e a última cria a trigger que impede reescrever um
-evento da outbox. O que cada tabela garante está em
+`WALLET_OWNER_MISMATCH` ao `CHECK` dos códigos, outra cria a trigger que impede reescrever um
+evento da outbox, outra acrescenta as tentativas do worker de pendentes à `wager_transactions`, e
+a última acrescenta o código de rejeição `AMOUNT_OUT_OF_RANGE`. O que cada tabela garante está em
 [schema do banco](database-schema.md).

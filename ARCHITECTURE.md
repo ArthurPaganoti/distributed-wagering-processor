@@ -141,10 +141,11 @@ Detalhes: [docs/architecture/integration-events.md](docs/architecture/integratio
 Toda a configuração vem de variáveis de ambiente, listadas no `.env.example`. Um único `.env`
 serve para o Docker Compose e para a aplicação.
 
-A configuração é dividida em três partes (aplicação, banco e AWS), para que cada pedaço do
-sistema receba só o que precisa. A aplicação valida tudo com o Zod ao iniciar e, se algo estiver
-errado, não sobe e mostra todos os problemas de uma vez. Endereços, credenciais e nomes de filas são obrigatórios; só `NODE_ENV`,
-`PORT` e `LOG_LEVEL` têm valor padrão.
+A configuração é dividida em quatro partes (aplicação, banco, AWS e worker), para que cada pedaço
+do sistema receba só o que precisa. A aplicação valida tudo com o Zod ao iniciar e, se algo estiver
+errado, não sobe e mostra todos os problemas de uma vez. Endereços, credenciais e nomes de filas
+são obrigatórios; o resto, como porta, nível de log, tentativas, leases e intervalos, tem valor
+padrão.
 
 Detalhes: [docs/architecture/configuration.md](docs/architecture/configuration.md)
 
@@ -288,6 +289,26 @@ publisher morrer depois de enviar e antes de marcar, o lease vence e outro envia
 A ordem entre publishers diferentes não é garantida; quem consome ordena pelo `walletVersion`.
 
 Detalhes: [docs/architecture/outbox-publisher.md](docs/architecture/outbox-publisher.md)
+
+## Referências pendentes
+
+Uma transação que chega antes da referência fica `PENDING_REFERENCE`, e o worker de pendentes, que
+roda em cada worker, tenta de novo. Cada rodada reserva até 10 pendentes vencidas com
+`FOR UPDATE SKIP LOCKED` e lease, e cada uma é tentada na sua própria transação SQL: trava a
+wallet, lê a transação de novo e passa pelo mesmo `WagerTransactionProcessor` da submissão. Assim,
+as regras, a reversão única e a ordem dos locks são as mesmas, e dois workers na mesma pendente
+não aplicam nada duas vezes.
+
+Enquanto a referência falta, a transação soma uma tentativa e agenda a próxima: 1 segundo,
+dobrando até 5 minutos, até 10 tentativas, cerca de 8 minutos e meio. Escolhi esse limite porque
+fora de ordem costuma durar segundos, oito minutos cobrem uma queda curta de fila ou de provedor, e
+um estorno não deve ficar escondido por horas. Esgotado o limite, ela é rejeitada com
+`REFERENCE_NOT_FOUND`, ou `REFERENCE_NOT_PROCESSED` se a referência existe mas não terminou, e o
+`WagerTransactionRejected` vai para a outbox. Se a referência chega mas o crédito passaria do maior saldo
+possível, a pendente é rejeitada com `AMOUNT_OUT_OF_RANGE`, em vez de ficar tentando para sempre. As tentativas ficam na própria `wager_transactions`,
+protegidas por `CHECK` e pela trigger.
+
+Detalhes: [docs/architecture/pending-references.md](docs/architecture/pending-references.md)
 
 ## Health checks e documentação da API
 

@@ -30,7 +30,7 @@ isso cada situação tem um status próprio, e ele é o mesmo em todas as rotas:
 |---|---|---|---|
 | Transação processada | `200` | `status: PROCESSED` | Não precisa. Reenviar devolve a mesma resposta |
 | Wallet aberta | `201` | | Não precisa |
-| Aceita, esperando a referência | `202` | `status: PENDING_REFERENCE` | Não precisa. O worker tenta de novo |
+| Aceita, esperando a referência | `202` | `status: PENDING_REFERENCE` | Não precisa. O worker de pendentes tenta de novo e o resultado final aparece na consulta e no replay |
 | Pedido inválido | `400` | `INVALID_REQUEST`, `IDEMPOTENCY_KEY_REQUIRED`, `INVALID_AMOUNT`, `INVALID_CURRENCY`, `REFERENCE_REQUIRED`, `INVALID_CURSOR` | Não. Corrija o pedido |
 | Sem credencial | `401` | `AUTH_UNAUTHENTICATED` | Sim, com outra credencial |
 | Sem permissão | `403` | `AUTH_FORBIDDEN`, `AUTH_PROVIDER_MISMATCH` | Não |
@@ -42,7 +42,9 @@ isso cada situação tem um status próprio, e ele é o mesmo em todas as rotas:
 | Falha passageira de infraestrutura | `503` | `TEMPORARILY_UNAVAILABLE`, com o header `Retry-After` | Sim, com a mesma chave |
 
 O `422` também responde `AMOUNT_OUT_OF_RANGE`, sem gravar nada, quando um crédito passaria do maior
-saldo possível. O pedido é válido, mas a regra de negócio não deixa aplicá-lo.
+saldo possível. O pedido é válido, mas a regra de negócio não deixa aplicá-lo. Uma transação que
+esperava a referência já está gravada, então, nesse caso, ela termina `REJECTED` com o
+`failureCode` `AMOUNT_OUT_OF_RANGE`, e a consulta mostra isso.
 
 Reenviar com a mesma chave depois de um `500` ou `503` é seguro: se a transação foi confirmada antes
 da falha, o reenvio é um replay; se não foi, ela é processada agora.

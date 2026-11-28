@@ -5,8 +5,8 @@ schema do banco, e não só no código. O domínio já confere tudo isso, mas é
 mesmo com várias instâncias rodando ao mesmo tempo e mesmo se algum código tiver um bug.
 
 São cinco tabelas, cada uma criada por uma migration própria em `infrastructure/database/migrations/`.
-Mudanças depois disso entram em migrations novas, como a que acrescentou o código
-`WALLET_OWNER_MISMATCH`.
+Mudanças depois disso entram em migrations novas, como as que acrescentaram os códigos
+`WALLET_OWNER_MISMATCH` e `AMOUNT_OUT_OF_RANGE`.
 
 ## wallets
 
@@ -59,8 +59,21 @@ banco, com a wallet travada, se a referência foi revertida, e rejeita com `ALRE
 algum dia o código errar, só o primeiro estorno consegue gravar `PROCESSED`, e o segundo recebe um
 erro de unicidade.
 
-Também há um índice para o worker achar as transações em `PENDING_REFERENCE` e outro para listar
-as transações de uma wallet.
+Também há um índice para o worker achar as transações em `PENDING_REFERENCE` já vencidas, por
+`next_reference_attempt_at` e `created_at`, e outro para listar as transações de uma wallet.
+
+As colunas `reference_attempts` e `next_reference_attempt_at` guardam as tentativas do worker de
+pendentes:
+
+| Garantia | Como |
+|---|---|
+| Tentativas nunca negativas | `CHECK (reference_attempts >= 0)` |
+| Só transações com referência têm tentativas | `CHECK` de que, sem referência, as duas colunas ficam vazias |
+| Fora de `PENDING_REFERENCE`, nada agendado | `CHECK` de que `next_reference_attempt_at` é vazia nos outros estados |
+| Tentativas só sobem | A trigger de `UPDATE` recusa diminuir `reference_attempts` |
+
+Elas vieram numa migration própria, `add_pending_reference_attempts`, porque a migration da tabela
+já estava commitada (veja [referências pendentes](pending-references.md#as-colunas-novas)).
 
 ## wallet_ledger_entries
 

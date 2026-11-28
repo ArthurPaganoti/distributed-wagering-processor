@@ -35,6 +35,7 @@ infrastructure/
   database/
   health/
   messaging/
+  scheduling/
   system/
 tests/
   unit/

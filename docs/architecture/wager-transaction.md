@@ -48,6 +48,7 @@ mesma regra.
 |---|---|
 | `markProcessed` | Vai para `PROCESSED` e guarda o id interno da referência, o saldo observado e a hora |
 | `markPendingReference` | Vai para `PENDING_REFERENCE`. Só vale para quem tem referência |
+| `recordMissingReference` | Soma uma tentativa sem a referência e agenda a próxima com backoff. Na última, rejeita com `REFERENCE_NOT_FOUND`, ou `REFERENCE_NOT_PROCESSED` se a referência existe mas não terminou. Só vale em `PENDING_REFERENCE` (`NOT_WAITING_FOR_REFERENCE`) |
 | `reject` | Vai para `REJECTED` com um código de negócio e, quando existir, o saldo observado |
 | `fail` | Vai para `FAILED` com um código de infraestrutura |
 
@@ -109,8 +110,8 @@ sobre ela, nem o tipo.
 Dois casos ficam fora do domínio, porque dependem de consultar o banco:
 
 - **Referência inexistente:** o caso de uso marca a transação como `PENDING_REFERENCE`, e o
-  worker vai tentar de novo. Esgotadas as tentativas, ela vai ser rejeitada com
-  `REFERENCE_NOT_FOUND`.
+  worker de pendentes tenta de novo. Esgotadas as tentativas, ela é rejeitada com
+  `REFERENCE_NOT_FOUND` (veja [referências pendentes](pending-references.md)).
 - **Referência já revertida:** o caso de uso pergunta ao banco, com a wallet travada, e rejeita com
   `ALREADY_REVERSED`. O índice único `wager_transactions_single_reversal` continua como última
   barreira.
@@ -126,14 +127,15 @@ erro.
 |---|---|---|
 | `INSUFFICIENT_FUNDS` | Aposta maior que o saldo | Desiste ou espera mais saldo |
 | `REVERSAL_WOULD_OVERDRAW` | Rollback que deixaria o saldo negativo | Investiga; é diferente de aposta sem saldo |
-| `REFERENCE_NOT_FOUND` | A referência não apareceu dentro do prazo | Confere a referência. Reenviar o mesmo pedido devolve a mesma rejeição |
+| `REFERENCE_NOT_FOUND` | A referência não apareceu depois de todas as tentativas | Confere a referência. Reenviar o mesmo pedido devolve a mesma rejeição |
 | `REFERENCE_MISMATCH` | A referência é de outro jogador, wallet ou rodada | Corrige o payload |
-| `REFERENCE_NOT_PROCESSED` | A referência foi rejeitada ou falhou | Desiste; não há o que reverter |
+| `REFERENCE_NOT_PROCESSED` | A referência foi rejeitada ou falhou, ou não terminou até as tentativas acabarem | Desiste; não há o que reverter |
 | `INVALID_REFERENCE_KIND` | Tipo de referência não permitido, como `REFUND` de um `WIN` | Corrige o payload |
 | `ALREADY_REVERSED` | A referência já foi revertida | Desiste; a reversão já aconteceu |
 | `AMOUNT_MISMATCH` | Reversão com valor diferente da referência | Corrige o payload |
 | `CURRENCY_MISMATCH` | Moeda diferente da wallet ou da referência | Corrige o payload |
 | `WALLET_OWNER_MISMATCH` | A wallet é de outro jogador | Corrige o payload |
+| `AMOUNT_OUT_OF_RANGE` | Uma transação que esperava a referência passaria do maior saldo possível quando fosse aplicada | Investiga; a wallet chegou ao limite |
 | `PROCESSING_FAILED` | Erro permanente de infraestrutura (`FAILED`) | Fala com o suporte |
 
 Os códigos de negócio (`RejectionCode`) e o de infraestrutura (`InfrastructureFailureCode`) são
@@ -205,5 +207,5 @@ A tabela `wager_transactions` já existe, com os `UNIQUE` de idempotência e de 
 `CHECK` dos tipos, estados e códigos e a trigger que impede mudar uma transação terminal. Ela está
 explicada em [schema do banco](database-schema.md).
 
-O caso de uso que aplica a transação está em [submissão de transação](wager-submission.md). O
-worker de `PENDING_REFERENCE`, com o limite de tentativas, chega num passo próprio.
+O caso de uso que aplica a transação está em [submissão de transação](wager-submission.md), e o
+worker que tenta de novo as pendentes está em [referências pendentes](pending-references.md).
