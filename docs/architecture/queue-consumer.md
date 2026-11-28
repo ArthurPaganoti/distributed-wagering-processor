@@ -9,7 +9,12 @@ cada tipo de erro.
 
 O worker é um ponto de entrada próprio, o `src/worker.ts`. Ele monta o `WorkerModule`, que tem o
 banco, a fila e os casos de uso, mas nenhuma rota HTTP. O mesmo processo também roda o
-[publisher da outbox](outbox-publisher.md) e o [worker de pendentes](pending-references.md). A API e o worker são processos separados,
+[publisher da outbox](outbox-publisher.md) e o [worker de pendentes](pending-references.md), e ouve
+na porta `WORKER_PORT` só para `/metrics` e os health checks (veja
+[observabilidade](observability.md#o-worker-com-http)).
+
+Cada mensagem é processada dentro de um contexto de log com o `messageId`, o `providerId` e o
+`walletId`, e o retry e a DLQ são contados em métricas. A API e o worker são processos separados,
 saem do mesmo código e podem ter quantas instâncias forem precisas.
 
 | Comando | O que faz |

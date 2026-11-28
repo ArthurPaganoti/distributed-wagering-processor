@@ -26,7 +26,8 @@ e mostra mensagens de erro claras.
 **O que tem valor padrão e o que não tem:**
 
 - `NODE_ENV`, `PORT` e `LOG_LEVEL` têm padrão (`development`, `3000` e `info`), porque não fazem
-  mal se ficarem com o valor comum.
+  mal se ficarem com o valor comum. O `LOG_LEVEL` é o nível mínimo do log em JSON (veja
+  [observabilidade](observability.md#logs-em-json)).
 - Endereços, credenciais e nomes de filas são obrigatórios. Um padrão escondido aqui poderia
   fazer a aplicação conectar no banco errado sem ninguém perceber.
 - `AWS_ENDPOINT_URL` é opcional. Localmente aponta para o MiniStack; sem ele, o SDK usa a AWS
@@ -36,6 +37,8 @@ e mostra mensagens de erro claras.
   `SQS_MAXIMUM_RECEIVE_COUNT` também é usado pelo compose na DLQ, então os dois ficam iguais.
 - `OUTBOX_LEASE_SECONDS` e `OUTBOX_POLL_INTERVAL_MILLISECONDS` têm padrão (`30` e `500`),
   explicados em [publisher da outbox](outbox-publisher.md#configuração).
+- `WORKER_PORT` tem padrão `3001`. É a porta em que o worker expõe `/metrics` e os health checks
+  (veja [observabilidade](observability.md#o-worker-com-http)).
 - As variáveis `PENDING_REFERENCE_*` têm padrão (10 tentativas, de 1 segundo a 5 minutos, lease de
   30 segundos e intervalo de 500 ms), explicados em
   [referências pendentes](pending-references.md#configuração). O maior intervalo não pode ser
@@ -55,7 +58,7 @@ A configuração é dividida em quatro partes, cada uma com as suas variáveis:
 | `ApplicationConfiguration` | `NODE_ENV`, `PORT`, `LOG_LEVEL`, `AUTH_MODE` | O `main.ts` e a autenticação |
 | `DatabaseConfiguration` | `POSTGRES_*` | O banco e o comando de migrations |
 | `AwsConfiguration` | `AWS_*`, os nomes das filas e as variáveis `SQS_*` do consumidor | A mensageria e o worker |
-| `WorkerConfiguration` | `OUTBOX_*` e `PENDING_REFERENCE_*` | Os loops do worker: o publisher da outbox e o worker de pendentes |
+| `WorkerConfiguration` | `WORKER_PORT`, `OUTBOX_*` e `PENDING_REFERENCE_*` | O worker: a porta HTTP das métricas e do health, o publisher da outbox e o worker de pendentes |
 
 As variáveis do publisher ficavam na `AwsConfiguration` quando ele foi criado. Mudei para a
 `WorkerConfiguration` quando o worker de pendentes chegou, porque nenhuma das duas é da AWS: o

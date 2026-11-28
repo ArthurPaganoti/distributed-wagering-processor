@@ -83,7 +83,7 @@ negativo, que é reportado como divergência, em vez de quebrar a leitura.
 ## Métricas
 
 As métricas usam o `prom-client` e ficam em `GET /metrics`, no formato texto do Prometheus. Escolhi
-a biblioteca em vez de um contador próprio porque o passo de observabilidade vai precisar também de
+a biblioteca em vez de um contador próprio porque a [observabilidade](observability.md) também usa
 gauges e histogramas, e o formato é o padrão para ser coletado. Ela fica só na infraestrutura: o
 domínio e os casos de uso não importam nada dela.
 

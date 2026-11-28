@@ -53,6 +53,7 @@ ele mostra `ok` ou `FALHOU` em cada cenário e sai com erro se algum falhar.
 | Idempotência | Replay de cada resultado, o mesmo payload escrito de outro jeito, conflito por cada campo, chave por provedor, a mesma chave ao mesmo tempo com payloads diferentes |
 | Referências | Cada combinação proibida, outra rodada, outra wallet, outro provedor, a própria transação, referência que ainda não chegou |
 | Ledger | Paginação, cursor estável enquanto entram movimentos, leitura durante escritas, wallet aberta com zero |
+| Observabilidade | Cada métrica da API e dos workers sobe com a operação que a causa, o log da API leva o `correlationId` e os ids da transação, o log da fila leva o `messageId`, cada worker responde o health na própria porta, e toda linha de log de todos os processos é JSON e não traz dinheiro |
 | Reconciliação | O formato do desafio em cada instância, a reconciliação durante 100 apostas concorrentes sem divergência falsa, a divergência forçada na resposta e na métrica da instância, `404`, `400` e o banco fora do ar |
 | Concorrência | As duas apostas de `80.00` sobre `100.00` dez vezes em instâncias diferentes, a mesma aposta 50 vezes, 30 apostas disputando o saldo, 20 wallets em paralelo, estornos simultâneos |
 | Quedas | As três instâncias reiniciadas, uma instância morta com `kill -9` no meio de 300 apostas, o Postgres parado e de volta, uma instância sem banco |

@@ -331,6 +331,22 @@ aberta como os health checks.
 
 Detalhes: [docs/architecture/health-and-api-documentation.md](docs/architecture/health-and-api-documentation.md)
 
+## Observabilidade
+
+A API e o worker escrevem uma linha JSON por log, com o `JsonLogger`, e respeitam o `LOG_LEVEL`.
+Um contexto por requisição e por mensagem, com `AsyncLocalStorage`, faz todo log levar o
+`correlationId` e, na fila, o `messageId`, o `providerId` e o `walletId`; o log de cada transação
+leva também o `transactionId`. O logger só escreve uma lista fechada de campos, então um corpo de
+pedido, um token ou um valor de aposta nunca chegam ao log.
+
+As métricas ficam em `/metrics`, na API e no worker, que passou a ouvir na porta `WORKER_PORT` só
+para isso e para os health checks: transações por canal, tipo e estado, duplicatas por tipo,
+retries por origem, mensagens na DLQ por motivo, conflitos de lock, latência da submissão, o atraso
+de cada publicação e a idade do evento pendente mais antigo da outbox. Os casos de uso avisam uma
+porta de telemetria com eventos de negócio, e só o adapter conhece o `prom-client`.
+
+Detalhes: [docs/architecture/observability.md](docs/architecture/observability.md)
+
 ## Reconciliação
 
 `POST /wallets/:walletId/reconciliation` compara o saldo gravado com o saldo reconstruído pelo

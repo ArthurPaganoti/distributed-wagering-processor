@@ -26,6 +26,7 @@ src/
   root.module.ts
   worker.module.ts
   wager-submission.providers.ts
+  operations.providers.ts
   main.ts
   worker.ts
   export-openapi.ts
@@ -110,8 +111,10 @@ pasta cheia de arquivos soltos.
 `infrastructure/configuration/database/` e `infrastructure/database/` são coisas diferentes: a
 primeira só lê as variáveis do Postgres; a segunda é o banco em si, com o MikroORM, as migrations,
 os records, os mappers, os repositórios, os leitores e a unidade de trabalho. `infrastructure/system/` tem o
-relógio, o gerador de ids e o loop dos workers. `infrastructure/observability/` tem as métricas, com
-o `prom-client`, e `infrastructure/scheduling/` tem o loop do worker de pendentes.
+relógio, o gerador de ids e o loop dos workers. `infrastructure/observability/` tem o logger em JSON, o
+contexto dos logs e as métricas, com o `prom-client`, e `infrastructure/scheduling/` tem o loop do
+worker de pendentes. Os health checks e o `/metrics` são montados por `src/operations.providers.ts`,
+usado pela API e pelo worker.
 
 Algumas escolhas de nome:
 

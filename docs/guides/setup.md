@@ -42,6 +42,16 @@ bun run dev
 A API fica disponível em `http://localhost:3000`, e a documentação das rotas em
 `http://localhost:3000/docs`.
 
+Em outro terminal, suba o worker. Ele consome a fila `wager-transactions.fifo`, publica os eventos
+da outbox e tenta de novo as referências pendentes:
+
+```bash
+bun run dev:worker
+```
+
+O worker ouve em `http://localhost:3001` só para `/metrics` e os health checks. A API e o worker
+podem ter quantas instâncias forem precisas; cada worker precisa de um `WORKER_PORT` próprio.
+
 ## Conferindo se deu certo
 
 | O que conferir | Como |
@@ -49,6 +59,8 @@ A API fica disponível em `http://localhost:3000`, e a documentação das rotas 
 | Containers de pé | `docker compose ps` mostra `postgres` e `ministack` como `healthy` |
 | Filas criadas | `docker compose logs queue-setup` mostra as três filas criadas |
 | Aplicação pronta | `curl localhost:3000/health/ready` responde `200` com `postgres` e `sqs` como `up` |
+| Worker pronto | `curl localhost:3001/health/ready` responde `200` |
+| Métricas | `curl localhost:3000/metrics` e `curl localhost:3001/metrics` respondem no formato do Prometheus |
 | Testes passando | `bun run test`, `bun run test:integration`, `bun run test:end-to-end` e `bun run test:scenarios` |
 
 ## Problemas comuns
