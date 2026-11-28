@@ -16,6 +16,7 @@ describe('RejectionCode', () => {
       AlreadyReversed: 'ALREADY_REVERSED',
       AmountMismatch: 'AMOUNT_MISMATCH',
       CurrencyMismatch: 'CURRENCY_MISMATCH',
+      WalletOwnerMismatch: 'WALLET_OWNER_MISMATCH',
     });
   });
 

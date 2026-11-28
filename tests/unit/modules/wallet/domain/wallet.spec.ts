@@ -381,6 +381,16 @@ describe('Wallet', () => {
     );
   });
 
+  describe('isOwnedBy', () => {
+    it('confirms the player who owns the wallet', () => {
+      expect(openWallet().isOwnedBy('player-1')).toBe(true);
+    });
+
+    it('denies any other player', () => {
+      expect(openWallet().isOwnedBy('player-2')).toBe(false);
+    });
+  });
+
   describe('getters', () => {
     it('returns a copy of the last change date that cannot change the wallet', () => {
       const wallet = openWallet();

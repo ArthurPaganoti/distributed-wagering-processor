@@ -122,4 +122,70 @@ describe('Database migrations', () => {
       ).not.toContain('TimeZone=UTC');
     });
   });
+
+  describe('add wallet owner mismatch code migration', () => {
+    const previousMigration = 'Migration20261128032608_create_outbox_messages';
+
+    async function insertRejectedTransaction(): Promise<void> {
+      const connection = objectRelationalMapper.em.getConnection();
+      const walletId = crypto.randomUUID();
+      await connection.execute(
+        `INSERT INTO wallets (id, player_id, currency, balance, version, created_at, updated_at)
+         VALUES (?, ?, 'BRL', 0, 1, now(), now())`,
+        [walletId, `player-${walletId}`],
+      );
+      await connection.execute(
+        `INSERT INTO wager_transactions (
+           id, provider_id, external_transaction_id, idempotency_key, payload_hash, wallet_id,
+           player_id, round_id, game_id, kind, amount, currency, status, failure_code, created_at
+         ) VALUES (?, 'provider-a', ?, ?, ?, ?, 'player-2', 'round-1', 'game-1', 'BET', 10, 'BRL',
+           'REJECTED', 'WALLET_OWNER_MISMATCH', now())`,
+        [
+          crypto.randomUUID(),
+          `external-${walletId}`,
+          `provider-a:external-${walletId}`,
+          'a'.repeat(64),
+          walletId,
+        ],
+      );
+    }
+
+    it('accepts a rejection for a wallet owned by another player', async () => {
+      await objectRelationalMapper.migrator.up();
+
+      await insertRejectedTransaction();
+
+      const rows = await objectRelationalMapper.em
+        .getConnection()
+        .execute<{ total: number }[]>(
+          "SELECT count(*)::int AS total FROM wager_transactions WHERE failure_code = 'WALLET_OWNER_MISMATCH'",
+        );
+      expect(rows[0]?.total).toBe(1);
+    });
+
+    it('refuses the code again once reverted', async () => {
+      await objectRelationalMapper.migrator.up();
+      await objectRelationalMapper.migrator.down({ to: previousMigration });
+
+      const error = await insertRejectedTransaction().then(
+        () => undefined,
+        (failure: unknown) => failure,
+      );
+
+      expect(String(error)).toContain('wager_transactions_failure_code_valid');
+    });
+
+    it('reverts even when a transaction already uses the code', async () => {
+      await objectRelationalMapper.migrator.up();
+      await insertRejectedTransaction();
+
+      await objectRelationalMapper.migrator.down({ to: previousMigration });
+
+      const executedMigrations =
+        await objectRelationalMapper.migrator.getExecuted();
+      expect(
+        executedMigrations.map((migration) => migration.name),
+      ).not.toContain('Migration20261128130023_add_wallet_owner_mismatch_code');
+    });
+  });
 });

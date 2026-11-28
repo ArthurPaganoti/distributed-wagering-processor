@@ -107,6 +107,10 @@ export class Wallet {
     return new Date(this.lastUpdatedAt.getTime());
   }
 
+  isOwnedBy(playerId: string): boolean {
+    return this.playerId === playerId;
+  }
+
   debit(money: Money, movement: WalletMovement): WalletLedgerEntry {
     this.assertMovementAmount(money);
     if (this.currentBalance.isLessThan(money)) {
