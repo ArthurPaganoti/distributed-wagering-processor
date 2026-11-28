@@ -66,6 +66,81 @@ services:
       - wagering-network
     entrypoint: ["/bin/sh", "/scripts/create-queues.sh"]
 
+  migrations:
+    profiles: ["application"]
+    build:
+      context: .
+      dockerfile: docker/application/Dockerfile
+    image: distributed-wagering-processor:local
+    container_name: wagering-migrations
+    restart: "no"
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - wagering-network
+    command: ["bun", "--bun", "node_modules/.bin/mikro-orm", "migration:up"]
+
+  api:
+    profiles: ["application"]
+    image: distributed-wagering-processor:local
+    container_name: wagering-api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      AWS_ENDPOINT_URL: http://ministack:4566
+      PORT: 3000
+    ports:
+      - "${PORT:-3000}:3000"
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+      queue-setup:
+        condition: service_completed_successfully
+    networks:
+      - wagering-network
+    command: ["bun", "src/main.ts"]
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const answer = await fetch('http://localhost:3000/health/ready'); process.exit(answer.ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  worker:
+    profiles: ["application"]
+    image: distributed-wagering-processor:local
+    container_name: wagering-worker
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      AWS_ENDPOINT_URL: http://ministack:4566
+      WORKER_PORT: 3001
+    ports:
+      - "${WORKER_PORT:-3001}:3001"
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+      queue-setup:
+        condition: service_completed_successfully
+    networks:
+      - wagering-network
+    command: ["bun", "src/worker.ts"]
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const answer = await fetch('http://localhost:3001/health/ready'); process.exit(answer.ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
 networks:
   wagering-network:
     driver: bridge
