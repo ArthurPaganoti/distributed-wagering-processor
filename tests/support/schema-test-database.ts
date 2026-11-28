@@ -58,6 +58,7 @@ export class SchemaTestSession {
       `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${placeholders(columns.length)}) RETURNING *`,
       Object.values(values),
     );
+
     return rows[0] as Result;
   }
 
@@ -79,6 +80,7 @@ export class SchemaTestSession {
     overrides: Row = {},
   ): Promise<TransactionRow> {
     const externalTransactionId = `external-${crypto.randomUUID()}`;
+
     return this.insert<TransactionRow & Row>('wager_transactions', {
       id: crypto.randomUUID(),
       provider_id: 'provider-a',
@@ -119,6 +121,7 @@ export class SchemaTestSession {
       observed_balance: initialBalance,
       processed_at: new Date(),
     });
+
     await this.insertLedgerEntry({
       wallet_id: wallet.id,
       transaction_id: opening.id,
@@ -128,6 +131,7 @@ export class SchemaTestSession {
       balance_after: initialBalance,
       wallet_version: 1,
     });
+
     return wallet;
   }
 
@@ -160,10 +164,12 @@ export class SchemaTestSession {
       balance_after: movement.balanceAfter,
       wallet_version: movement.walletVersion,
     });
+
     await this.execute(
       'UPDATE wallets SET balance = $1, version = $2, updated_at = now() WHERE id = $3',
       [movement.balanceAfter, movement.walletVersion, wallet.id],
     );
+
     return { transaction, entry };
   }
 }
@@ -187,6 +193,7 @@ export class SchemaTestDatabase {
     work: (session: SchemaTestSession) => Promise<void>,
   ): Promise<void> {
     const connection = await this.client.reserve();
+
     try {
       await connection.unsafe('BEGIN');
       await work(new SchemaTestSession(connection));
@@ -209,5 +216,6 @@ export async function databaseError(
   } catch (error) {
     return error as Error & { constraint?: string };
   }
+
   throw new Error('Expected the database to refuse the statement');
 }

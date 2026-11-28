@@ -22,6 +22,7 @@ class RecordingResponse {
 
   status(code: number): this {
     this.statusCode = code;
+
     return this;
   }
 }

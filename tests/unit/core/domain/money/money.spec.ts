@@ -108,6 +108,7 @@ describe('Money', () => {
 
     it('keeps every operation exact so no result ever needs rounding', () => {
       let total = Money.zero('BRL');
+
       for (let iteration = 0; iteration < 1000; iteration += 1) {
         total = total.add(brl('0.01'));
       }
@@ -329,5 +330,20 @@ describe('Money', () => {
     it('describes a negative amount with its sign', () => {
       expect(brl('25.5').negate().toString()).toBe('-25.50 BRL');
     });
+  });
+});
+
+describe('amount', () => {
+  it('is the amount with two decimal places, the same as in toJSON', () => {
+    const money = Money.from({ amount: '25', currency: 'BRL' });
+
+    expect(money.amount).toBe('25.00');
+    expect(money.amount).toBe(money.toJSON().amount);
+  });
+
+  it('keeps the sign of a negative amount', () => {
+    expect(
+      Money.from({ amount: '0.05', currency: 'BRL' }).negate().amount,
+    ).toBe('-0.05');
   });
 });

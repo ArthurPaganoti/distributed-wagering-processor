@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it } from 'bun:test';
 import { Money } from '../../../../../../src/core/domain/money/money.js';
 import { hashWagerTransactionPayload } from '../../../../../../src/modules/wagering/application/hash-wager-transaction-payload.js';
 import { OpenWalletUseCase } from '../../../../../../src/modules/wagering/application/use-cases/open-wallet.use-case.js';
+import { WagerTransactionKind } from '../../../../../../src/modules/wagering/domain/wager-transaction-kind.js';
+import { WagerTransactionStatus } from '../../../../../../src/modules/wagering/domain/wager-transaction-status.js';
 import {
   describeOpeningPayload,
   internalProviderId,
 } from '../../../../../../src/modules/wagering/domain/wager-transaction.js';
-import { WagerTransactionKind } from '../../../../../../src/modules/wagering/domain/wager-transaction-kind.js';
-import { WagerTransactionStatus } from '../../../../../../src/modules/wagering/domain/wager-transaction-status.js';
 import { WalletAlreadyExistsError } from '../../../../../../src/modules/wallet/application/errors/wallet-already-exists.error.js';
 import { NegativeInitialBalanceError } from '../../../../../../src/modules/wallet/domain/errors/negative-initial-balance.error.js';
 import { LedgerDirection } from '../../../../../../src/modules/wallet/domain/ledger-direction.js';
@@ -66,6 +66,7 @@ describe('OpenWalletUseCase', () => {
       const wallet = await open(brl('1000.00'));
 
       const [opening] = store.transactions();
+
       expect(store.transactions()).toHaveLength(1);
       expect(opening?.id).toBe('generated-2');
       expect(opening?.kind).toBe(WagerTransactionKind.Opening);
@@ -89,7 +90,9 @@ describe('OpenWalletUseCase', () => {
       const wallet = await open(brl('1000.00'));
 
       expect(store.ledgerEntries).toHaveLength(1);
+
       const [entry] = store.ledgerEntries;
+
       expect(entry?.id).toBe('generated-3');
       expect(entry?.walletId).toBe(wallet.id);
       expect(entry?.transactionId).toBe('generated-2');
@@ -111,6 +114,7 @@ describe('OpenWalletUseCase', () => {
         ['WagerTransactionProcessed', 'generated-2'],
         ['WalletBalanceChanged', wallet.id],
       ]);
+
       for (const message of store.outboxMessages) {
         expect(message.payload['correlationId']).toBe('correlation-1');
         expect(message.occurredAt).toEqual(openedAt);

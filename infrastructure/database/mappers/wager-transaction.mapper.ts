@@ -1,10 +1,10 @@
 import type { InferEntity } from '@mikro-orm/postgresql';
-import { Money } from '../../../src/core/domain/money/money.js';
 import type { FailureCode } from '../../../src/modules/wagering/domain/failure-code.js';
-import { WagerTransaction } from '../../../src/modules/wagering/domain/wager-transaction.js';
 import type { WagerTransactionKind } from '../../../src/modules/wagering/domain/wager-transaction-kind.js';
 import type { WagerTransactionStatus } from '../../../src/modules/wagering/domain/wager-transaction-status.js';
+import { WagerTransaction } from '../../../src/modules/wagering/domain/wager-transaction.js';
 import type { WagerTransactionRecord } from '../records/wager-transaction.record.js';
+import { moneyFromColumns, optionalMoneyFromColumns } from './money-columns.js';
 
 export type WagerTransactionRow = InferEntity<typeof WagerTransactionRecord>;
 
@@ -24,7 +24,7 @@ export function wagerTransactionOutcomeToRow(
     status: transaction.status,
     referenceTransactionId: transaction.referenceTransactionId ?? null,
     failureCode: transaction.failureCode ?? null,
-    observedBalance: transaction.observedBalance?.toJSON().amount ?? null,
+    observedBalance: transaction.observedBalance?.amount ?? null,
     processedAt: transaction.processedAt ?? null,
   };
 }
@@ -43,7 +43,7 @@ export function wagerTransactionToRow(
     roundId: transaction.roundId,
     gameId: transaction.gameId,
     kind: transaction.kind,
-    amount: transaction.money.toJSON().amount,
+    amount: transaction.money.amount,
     currency: transaction.money.currency,
     referenceExternalTransactionId:
       transaction.referenceExternalTransactionId ?? null,
@@ -66,17 +66,17 @@ export function wagerTransactionFromRow(
     roundId: row.roundId,
     gameId: row.gameId,
     kind: row.kind as WagerTransactionKind,
-    money: Money.from({ amount: row.amount, currency: row.currency }),
+    money: moneyFromColumns(row.amount, row.currency),
     referenceExternalTransactionId:
       row.referenceExternalTransactionId ?? undefined,
     createdAt: row.createdAt,
     status: row.status as WagerTransactionStatus,
     referenceTransactionId: row.referenceTransactionId ?? undefined,
     failureCode: (row.failureCode ?? undefined) as FailureCode | undefined,
-    observedBalance:
-      row.observedBalance === null || row.observedBalance === undefined
-        ? undefined
-        : Money.from({ amount: row.observedBalance, currency: row.currency }),
+    observedBalance: optionalMoneyFromColumns(
+      row.observedBalance,
+      row.currency,
+    ),
     processedAt: row.processedAt ?? undefined,
   });
 }

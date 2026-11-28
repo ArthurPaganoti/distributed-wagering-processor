@@ -3,6 +3,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
   MoneyResponse,
   toMoneyResponse,
+  toOptionalMoneyResponse,
 } from '../../../../core/presentation/http/money/money.response.js';
 import type { SubmitWagerTransactionResult } from '../../application/use-cases/submit-wager-transaction.use-case.js';
 import {
@@ -10,9 +11,9 @@ import {
   InfrastructureFailureCode,
   RejectionCode,
 } from '../../domain/failure-code.js';
-import type { WagerTransaction } from '../../domain/wager-transaction.js';
 import { WagerTransactionKind } from '../../domain/wager-transaction-kind.js';
 import { WagerTransactionStatus } from '../../domain/wager-transaction-status.js';
+import type { WagerTransaction } from '../../domain/wager-transaction.js';
 
 const failureCodes = [
   ...Object.values(RejectionCode),
@@ -170,8 +171,7 @@ export function toSubmitWagerTransactionResponse(
   return {
     transactionId: result.transactionId,
     status: result.status,
-    balance:
-      result.balance === undefined ? null : toMoneyResponse(result.balance),
+    balance: toOptionalMoneyResponse(result.balance),
     failureCode: result.failureCode ?? null,
     idempotentReplay: result.idempotentReplay,
   };
@@ -181,6 +181,7 @@ export function toWagerTransactionResponse(
   transaction: WagerTransaction,
 ): WagerTransactionResponse {
   const { observedBalance, processedAt } = transaction;
+
   return {
     id: transaction.id,
     providerId: transaction.providerId,
@@ -196,9 +197,8 @@ export function toWagerTransactionResponse(
     referenceTransactionId: transaction.referenceTransactionId ?? null,
     status: transaction.status,
     failureCode: transaction.failureCode ?? null,
-    balance:
-      observedBalance === undefined ? null : toMoneyResponse(observedBalance),
+    balance: toOptionalMoneyResponse(observedBalance),
     createdAt: transaction.createdAt.toISOString(),
-    processedAt: processedAt === undefined ? null : processedAt.toISOString(),
+    processedAt: processedAt?.toISOString() ?? null,
   };
 }

@@ -1,4 +1,5 @@
 import { defineEntity, p } from '@mikro-orm/postgresql';
+import { currencyColumn, moneyAmountColumn, sha256Column } from './columns.js';
 
 export const WagerTransactionRecord = defineEntity({
   name: 'WagerTransactionRecord',
@@ -8,19 +9,19 @@ export const WagerTransactionRecord = defineEntity({
     providerId: p.text(),
     externalTransactionId: p.text(),
     idempotencyKey: p.text(),
-    payloadHash: p.character().length(64),
+    payloadHash: sha256Column(),
     walletId: p.uuid(),
     playerId: p.text(),
     roundId: p.text(),
     gameId: p.text(),
     kind: p.text(),
-    amount: p.decimal('string').precision(20).scale(2),
-    currency: p.character().length(3),
+    amount: moneyAmountColumn(),
+    currency: currencyColumn(),
     referenceExternalTransactionId: p.text().nullable(),
     referenceTransactionId: p.uuid().nullable(),
     status: p.text(),
     failureCode: p.text().nullable(),
-    observedBalance: p.decimal('string').precision(20).scale(2).nullable(),
+    observedBalance: moneyAmountColumn().nullable(),
     processedAt: p.datetime().nullable(),
     createdAt: p.datetime(),
   },

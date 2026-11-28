@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { authenticatedProviderIdOf } from '../../../../../../src/core/presentation/http/authentication/caller-identity.js';
+import { authenticatedProviderIdOf } from '../../../../../../src/core/presentation/http/authentication/authenticated-provider-id-of.js';
 
 describe('authenticatedProviderIdOf', () => {
   it('reads the provider of the authenticated caller', () => {

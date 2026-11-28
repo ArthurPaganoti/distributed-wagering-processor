@@ -5,7 +5,7 @@ import {
   SwaggerModule,
 } from '@nestjs/swagger';
 
-export const openApiDocumentPath = 'docs';
+const openApiDocumentPath = 'docs';
 
 export function createOpenApiDocument(
   application: INestApplication,

@@ -1,4 +1,5 @@
 import type { MikroORM } from '@mikro-orm/postgresql';
+import { healthyReport } from '../../src/modules/health/application/dependency-health-reports.js';
 import {
   DependencyHealthCheckPort,
   type DependencyHealthReport,
@@ -13,6 +14,7 @@ export class DatabaseHealthCheck extends DependencyHealthCheckPort {
 
   async check(): Promise<DependencyHealthReport> {
     await this.objectRelationalMapper.em.getConnection().execute('SELECT 1');
-    return { dependency: this.dependency, healthy: true, details: undefined };
+
+    return healthyReport(this.dependency);
   }
 }

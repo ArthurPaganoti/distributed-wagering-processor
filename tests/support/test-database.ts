@@ -9,6 +9,8 @@ export async function createTestObjectRelationalMapper(): Promise<MikroORM> {
       DatabaseConfiguration.fromEnvironment(testEnvironment),
     ),
   );
+
   await objectRelationalMapper.schema.ensureDatabase();
+
   return objectRelationalMapper;
 }

@@ -7,7 +7,7 @@ import { OutboxMessageAlreadyPublishedError } from '../../../../../src/core/doma
 import {
   OutboxMessage,
   type OutboxMessageState,
-  outboxRetryPolicy,
+  outboxRetryBackoff,
 } from '../../../../../src/core/domain/outbox/outbox-message.js';
 import { DomainError } from '../../../../../src/core/errors/domain.error.js';
 
@@ -150,6 +150,7 @@ describe('OutboxMessage', () => {
 
     it('refuses to publish the same message twice', () => {
       const message = enqueued();
+
       message.markPublished(now);
 
       expect(() => {
@@ -180,12 +181,13 @@ describe('OutboxMessage', () => {
       message.scheduleRetry(now);
 
       expect((message.nextAttemptAt?.getTime() ?? 0) - now.getTime()).toBe(
-        outboxRetryPolicy.maximumDelayInMilliseconds,
+        outboxRetryBackoff.maximumDelay,
       );
     });
 
     it('refuses to retry a published message', () => {
       const message = enqueued();
+
       message.markPublished(now);
 
       expect(() => {

@@ -28,6 +28,7 @@ describe('createQueueClient', () => {
     );
 
     const credentials = await queueClient.config.credentials();
+
     expect(credentials.accessKeyId).toBe('access-key');
     expect(credentials.secretAccessKey).toBe('secret-key');
     queueClient.destroy();
@@ -39,6 +40,7 @@ describe('createQueueClient', () => {
     );
 
     const endpoint = await queueClient.config.endpoint?.();
+
     expect(endpoint?.hostname).toBe('localhost');
     expect(endpoint?.port).toBe(4566);
     queueClient.destroy();

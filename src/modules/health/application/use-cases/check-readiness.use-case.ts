@@ -1,3 +1,4 @@
+import { unhealthyReport } from '../dependency-health-reports.js';
 import type {
   DependencyHealthCheckPort,
   DependencyHealthReport,
@@ -8,14 +9,14 @@ export interface ReadinessResult {
   readonly dependencies: readonly DependencyHealthReport[];
 }
 
-export const defaultHealthCheckTimeoutInMilliseconds = 2000;
+export const defaultHealthCheckTimeoutMilliseconds = 2000;
 
 export const failedCheckDetails = 'Check failed';
 
 export class CheckReadinessUseCase {
   constructor(
     private readonly healthChecks: readonly DependencyHealthCheckPort[],
-    private readonly timeoutInMilliseconds: number = defaultHealthCheckTimeoutInMilliseconds,
+    private readonly timeoutMilliseconds: number = defaultHealthCheckTimeoutMilliseconds,
   ) {}
 
   async execute(): Promise<ReadinessResult> {
@@ -25,34 +26,28 @@ export class CheckReadinessUseCase {
       ),
     );
 
-    return {
-      ready: dependencies.every((report) => report.healthy),
-      dependencies,
-    };
+    const ready = dependencies.every((report) => report.healthy);
+
+    return { ready, dependencies };
   }
 
   private async checkWithTimeout(
     healthCheck: DependencyHealthCheckPort,
   ): Promise<DependencyHealthReport> {
+    const { dependency } = healthCheck;
+    const timeoutDetails = `No answer within ${String(this.timeoutMilliseconds)} milliseconds`;
+
     let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<DependencyHealthReport>((resolve) => {
       timeoutHandle = setTimeout(() => {
-        resolve({
-          dependency: healthCheck.dependency,
-          healthy: false,
-          details: `No answer within ${this.timeoutInMilliseconds} milliseconds`,
-        });
-      }, this.timeoutInMilliseconds);
+        resolve(unhealthyReport(dependency, timeoutDetails));
+      }, this.timeoutMilliseconds);
     });
 
     try {
       return await Promise.race([healthCheck.check(), timeout]);
     } catch {
-      return {
-        dependency: healthCheck.dependency,
-        healthy: false,
-        details: failedCheckDetails,
-      };
+      return unhealthyReport(dependency, failedCheckDetails);
     } finally {
       clearTimeout(timeoutHandle);
     }

@@ -1,17 +1,14 @@
-import {
-  type EntityManager,
-  LockMode,
-  UniqueConstraintViolationException,
-} from '@mikro-orm/postgresql';
+import { type EntityManager, LockMode } from '@mikro-orm/postgresql';
 import { ConcurrentWalletUpdateError } from '../../../src/modules/wallet/application/errors/concurrent-wallet-update.error.js';
 import { WalletAlreadyExistsError } from '../../../src/modules/wallet/application/errors/wallet-already-exists.error.js';
 import { WalletRepositoryPort } from '../../../src/modules/wallet/application/ports/wallet-repository.port.js';
-import type { Wallet } from '../../../src/modules/wallet/domain/wallet.js';
 import type { WalletLedgerEntry } from '../../../src/modules/wallet/domain/wallet-ledger-entry.js';
-import { walletFromRow, walletToRow } from '../mappers/wallet.mapper.js';
+import type { Wallet } from '../../../src/modules/wallet/domain/wallet.js';
+import { isUniqueViolationOf } from '../is-unique-violation-of.js';
 import { walletLedgerEntryToRow } from '../mappers/wallet-ledger-entry.mapper.js';
-import { WalletRecord } from '../records/wallet.record.js';
+import { walletFromRow, walletToRow } from '../mappers/wallet.mapper.js';
 import { WalletLedgerEntryRecord } from '../records/wallet-ledger-entry.record.js';
+import { WalletRecord } from '../records/wallet.record.js';
 
 const playerCurrencyConstraint = 'wallets_player_currency_unique';
 
@@ -26,6 +23,7 @@ export class MikroOrmWalletRepository extends WalletRepositoryPort {
       { id: walletId },
       { lockMode: LockMode.PESSIMISTIC_WRITE, disableIdentityMap: true },
     );
+
     return row === null ? undefined : walletFromRow(row);
   }
 
@@ -33,13 +31,10 @@ export class MikroOrmWalletRepository extends WalletRepositoryPort {
     try {
       await this.entityManager.insert(WalletRecord, walletToRow(wallet));
     } catch (error) {
-      if (
-        error instanceof UniqueConstraintViolationException &&
-        (error as { constraint?: string }).constraint ===
-          playerCurrencyConstraint
-      ) {
+      if (isUniqueViolationOf(error, playerCurrencyConstraint)) {
         throw new WalletAlreadyExistsError(wallet.playerId, wallet.currency);
       }
+
       throw error;
     }
   }
@@ -62,9 +57,11 @@ export class MikroOrmWalletRepository extends WalletRepositoryPort {
       { id: wallet.id, version: expectedVersion },
       { balance, version, updatedAt },
     );
+
     if (updatedRows !== 1) {
       throw new ConcurrentWalletUpdateError(wallet.id, expectedVersion);
     }
+
     await this.appendLedgerEntry(entry);
   }
 }

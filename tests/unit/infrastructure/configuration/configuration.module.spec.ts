@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Test } from '@nestjs/testing';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { ApplicationConfiguration } from '../../../../infrastructure/configuration/application/application-configuration.js';
 import { AwsConfiguration } from '../../../../infrastructure/configuration/aws/aws-configuration.js';
 import {
@@ -34,8 +34,10 @@ function captureConfigurationError(
     if (error instanceof InvalidConfigurationError) {
       return error;
     }
+
     throw error;
   }
+
   throw new Error('Expected configuration to be rejected');
 }
 
@@ -111,6 +113,7 @@ describe('ConfigurationModule', () => {
     process.env = { ...validEnvironment, POSTGRES_HOST: undefined };
 
     let compilationError: unknown;
+
     try {
       await Test.createTestingModule({
         imports: [ConfigurationModule],

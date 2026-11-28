@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'bun:test';
 import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'bun:test';
 import { Money } from '../../../../../src/core/domain/money/money.js';
 import { hashWagerTransactionPayload } from '../../../../../src/modules/wagering/application/hash-wager-transaction-payload.js';
 import {

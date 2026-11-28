@@ -4,6 +4,7 @@ import {
   LockWaitTimeoutException,
 } from '@mikro-orm/postgresql';
 import { TemporarilyUnavailableError } from '../../src/core/application/errors/temporarily-unavailable.error.js';
+import { errorCodeOf } from '../../src/core/errors/error-code-of.js';
 
 const networkErrorCodes: ReadonlySet<string> = new Set([
   'ECONNREFUSED',
@@ -27,28 +28,26 @@ const transientPostgresStates: ReadonlySet<string> = new Set([
 
 const connectionExceptionStatePrefix = '08';
 
-function codeOf(error: unknown): string | undefined {
-  if (typeof error === 'object' && error !== null && 'code' in error) {
-    const { code } = error as { code: unknown };
-    return typeof code === 'string' ? code : undefined;
-  }
-  return undefined;
-}
-
 export function isTransientDatabaseFailure(error: unknown): boolean {
-  if (
+  const isTransientException =
     error instanceof ConnectionException ||
     error instanceof DeadlockException ||
-    error instanceof LockWaitTimeoutException
-  ) {
+    error instanceof LockWaitTimeoutException;
+
+  if (isTransientException) {
     return true;
   }
-  const code = codeOf(error);
+
+  const code = errorCodeOf(error);
+
+  if (code === undefined) {
+    return false;
+  }
+
   return (
-    code !== undefined &&
-    (networkErrorCodes.has(code) ||
-      transientPostgresStates.has(code) ||
-      code.startsWith(connectionExceptionStatePrefix))
+    networkErrorCodes.has(code) ||
+    transientPostgresStates.has(code) ||
+    code.startsWith(connectionExceptionStatePrefix)
   );
 }
 
@@ -61,6 +60,7 @@ export async function translateTransientFailure<Result>(
     if (isTransientDatabaseFailure(error)) {
       throw new TemporarilyUnavailableError('database', error);
     }
+
     throw error;
   }
 }

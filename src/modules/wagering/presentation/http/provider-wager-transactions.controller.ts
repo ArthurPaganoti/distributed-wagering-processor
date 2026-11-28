@@ -8,8 +8,8 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
+import { authenticatedProviderIdOf } from '../../../../core/presentation/http/authentication/authenticated-provider-id-of.js';
 import type { AuthenticatedRequest } from '../../../../core/presentation/http/authentication/authentication.guard.js';
-import { authenticatedProviderIdOf } from '../../../../core/presentation/http/authentication/caller-identity.js';
 import { RequiredScopes } from '../../../../core/presentation/http/authentication/required-scopes.decorator.js';
 import { ErrorResponse } from '../../../../core/presentation/http/errors/error.response.js';
 import { ProtectedRouteDocumentation } from '../../../../core/presentation/http/openapi/protected-route-documentation.js';
@@ -64,12 +64,13 @@ export class ProviderWagerTransactionsController {
       parameters,
       'path',
     );
-    return toWagerTransactionResponse(
-      await this.findProviderWagerTransaction.execute({
-        providerId,
-        externalTransactionId,
-        authenticatedProviderId: authenticatedProviderIdOf(request),
-      }),
-    );
+
+    const transaction = await this.findProviderWagerTransaction.execute({
+      providerId,
+      externalTransactionId,
+      authenticatedProviderId: authenticatedProviderIdOf(request),
+    });
+
+    return toWagerTransactionResponse(transaction);
   }
 }

@@ -5,8 +5,8 @@ import {
 } from '../../../../core/domain/events/integration-event.js';
 import type { MoneyProps } from '../../../../core/domain/money/money.js';
 import { RejectionCode } from '../failure-code.js';
-import type { WagerTransaction } from '../wager-transaction.js';
 import { WagerTransactionStatus } from '../wager-transaction-status.js';
+import type { WagerTransaction } from '../wager-transaction.js';
 import { assertTransactionStatus } from './assert-transaction-status.js';
 import {
   describeWagerTransaction,
@@ -38,13 +38,16 @@ export class WagerTransactionRejected extends IntegrationEvent<WagerTransactionR
       transaction,
       WagerTransactionStatus.Rejected,
     );
+
     const { failureCode } = transaction;
+
     if (!isRejectionCode(failureCode)) {
       throw new InvalidEventSourceError(
         eventType,
         `transaction ${transaction.id} has no business rejection code`,
       );
     }
+
     return new WagerTransactionRejected({
       ...context,
       aggregateId: transaction.id,

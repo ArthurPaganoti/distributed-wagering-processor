@@ -10,6 +10,7 @@ const database = SchemaTestDatabase.connect();
 function outboxMessage(overrides: Record<string, unknown> = {}) {
   const id = crypto.randomUUID();
   const aggregateId = crypto.randomUUID();
+
   return {
     id,
     aggregate_id: aggregateId,
@@ -49,6 +50,7 @@ describe('outbox_messages table', () => {
   it('refuses the same event twice', async () => {
     await database.inRolledBackTransaction(async (session) => {
       const message = outboxMessage();
+
       await session.insert('outbox_messages', message);
 
       const error = await databaseError(
@@ -99,6 +101,7 @@ describe('outbox_messages table', () => {
       await database.inRolledBackTransaction(async (session) => {
         const message = outboxMessage();
         const payload: Record<string, unknown> = { ...message.payload };
+
         delete payload[field];
 
         const error = await databaseError(

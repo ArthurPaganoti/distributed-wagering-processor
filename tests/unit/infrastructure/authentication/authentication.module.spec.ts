@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Test } from '@nestjs/testing';
-import { ProviderIdentityPort } from '../../../../src/core/application/ports/provider-identity.port.js';
-import { ConfigurationModule } from '../../../../infrastructure/configuration/configuration.module.js';
-import { AuthenticationDisabledInProductionError } from '../../../../infrastructure/authentication/errors/authentication-disabled-in-production.error.js';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { AuthenticationModule } from '../../../../infrastructure/authentication/authentication.module.js';
 import { DisabledProviderIdentityAdapter } from '../../../../infrastructure/authentication/disabled-provider-identity.adapter.js';
+import { AuthenticationDisabledInProductionError } from '../../../../infrastructure/authentication/errors/authentication-disabled-in-production.error.js';
+import { ConfigurationModule } from '../../../../infrastructure/configuration/configuration.module.js';
+import { ProviderIdentityPort } from '../../../../src/core/application/ports/provider-identity.port.js';
 
 const moduleEnvironment: Readonly<Record<string, string>> = {
   LOG_LEVEL: 'error',
@@ -51,6 +51,7 @@ describe('AuthenticationModule', () => {
     process.env = { ...moduleEnvironment, NODE_ENV: 'production' };
 
     let compilationError: unknown;
+
     try {
       await Test.createTestingModule({
         imports: [ConfigurationModule, AuthenticationModule],

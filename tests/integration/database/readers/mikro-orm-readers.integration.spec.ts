@@ -1,13 +1,13 @@
+import { MikroORM } from '@mikro-orm/postgresql';
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { TemporarilyUnavailableError } from '../../../../src/core/application/errors/temporarily-unavailable.error.js';
-import { WagerTransactionKind } from '../../../../src/modules/wagering/domain/wager-transaction-kind.js';
-import { WagerTransactionStatus } from '../../../../src/modules/wagering/domain/wager-transaction-status.js';
-import { LedgerDirection } from '../../../../src/modules/wallet/domain/ledger-direction.js';
 import { DatabaseConfiguration } from '../../../../infrastructure/configuration/database/database-configuration.js';
 import { createMikroOrmOptions } from '../../../../infrastructure/database/mikro-orm.options.js';
 import { MikroOrmWagerTransactionReader } from '../../../../infrastructure/database/readers/mikro-orm-wager-transaction.reader.js';
 import { MikroOrmWalletReader } from '../../../../infrastructure/database/readers/mikro-orm-wallet.reader.js';
-import { MikroORM } from '@mikro-orm/postgresql';
+import { TemporarilyUnavailableError } from '../../../../src/core/application/errors/temporarily-unavailable.error.js';
+import { WagerTransactionKind } from '../../../../src/modules/wagering/domain/wager-transaction-kind.js';
+import { WagerTransactionStatus } from '../../../../src/modules/wagering/domain/wager-transaction-status.js';
+import { LedgerDirection } from '../../../../src/modules/wallet/domain/ledger-direction.js';
 import { rejectionOf } from '../../../support/rejection.js';
 import { testEnvironment } from '../../../support/test-environment.js';
 import {
@@ -34,6 +34,7 @@ afterAll(async () => {
 describe('MikroOrmWalletReader', () => {
   it('reads a wallet with its current balance and version', async () => {
     const wallet = await application.openWalletWith('100.00');
+
     await application.submitWagerTransaction.execute(
       application.command(wallet, { money: brl('30.00') }),
     );
@@ -51,6 +52,7 @@ describe('MikroOrmWalletReader', () => {
 
   it('lists the ledger in version order, after a version and up to a limit', async () => {
     const wallet = await application.openWalletWith('100.00');
+
     for (let index = 0; index < 4; index += 1) {
       await application.submitWagerTransaction.execute(
         application.command(wallet, { money: brl('1.00') }),
@@ -69,6 +71,7 @@ describe('MikroOrmWalletReader', () => {
 
   it('does not mix the ledger of another wallet', async () => {
     const wallet = await application.openWalletWith('10.00');
+
     await application.openWalletWith('20.00');
 
     const entries = await wallets.listLedgerEntries(wallet.id, 0, 10);
@@ -115,6 +118,7 @@ describe('readers without a database', () => {
         }),
       ),
     );
+
     try {
       expect(
         await rejectionOf(

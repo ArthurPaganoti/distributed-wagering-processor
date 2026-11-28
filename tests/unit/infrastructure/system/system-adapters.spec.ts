@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'bun:test';
 import { Test } from '@nestjs/testing';
-import { ClockPort } from '../../../../src/core/application/ports/clock.port.js';
-import { IdentifierGeneratorPort } from '../../../../src/core/application/ports/identifier-generator.port.js';
+import { describe, expect, it } from 'bun:test';
 import { SystemClock } from '../../../../infrastructure/system/system-clock.js';
 import { SystemModule } from '../../../../infrastructure/system/system.module.js';
 import { TimeOrderedIdentifierGenerator } from '../../../../infrastructure/system/time-ordered-identifier-generator.js';
+import { ClockPort } from '../../../../src/core/application/ports/clock.port.js';
+import { IdentifierGeneratorPort } from '../../../../src/core/application/ports/identifier-generator.port.js';
 
 describe('SystemClock', () => {
   it('reads the current time', () => {

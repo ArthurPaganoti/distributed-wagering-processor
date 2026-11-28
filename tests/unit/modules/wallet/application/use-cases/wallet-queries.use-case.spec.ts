@@ -29,9 +29,11 @@ function seedWalletWithMovements(movements: number): void {
       transactionId: 'transaction-1',
     },
   });
+
   if (openingEntry !== undefined) {
     store.contents.ledgerEntries.push(openingEntry);
   }
+
   for (let index = 2; index <= movements; index += 1) {
     store.contents.ledgerEntries.push(
       wallet.debit(brl('1.00'), {
@@ -41,6 +43,7 @@ function seedWalletWithMovements(movements: number): void {
       }),
     );
   }
+
   store.saveWallet(wallet);
 }
 

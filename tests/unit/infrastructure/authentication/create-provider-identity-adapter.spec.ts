@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'bun:test';
 import type { LoggerService } from '@nestjs/common';
-import { ApplicationConfiguration } from '../../../../infrastructure/configuration/application/application-configuration.js';
-import { AuthenticationDisabledInProductionError } from '../../../../infrastructure/authentication/errors/authentication-disabled-in-production.error.js';
+import { describe, expect, it } from 'bun:test';
 import { createProviderIdentityAdapter } from '../../../../infrastructure/authentication/create-provider-identity-adapter.js';
 import { DisabledProviderIdentityAdapter } from '../../../../infrastructure/authentication/disabled-provider-identity.adapter.js';
+import { AuthenticationDisabledInProductionError } from '../../../../infrastructure/authentication/errors/authentication-disabled-in-production.error.js';
+import { ApplicationConfiguration } from '../../../../infrastructure/configuration/application/application-configuration.js';
 
 function configurationFor(nodeEnvironment: string): ApplicationConfiguration {
   return ApplicationConfiguration.fromEnvironment({

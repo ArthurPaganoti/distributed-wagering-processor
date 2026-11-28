@@ -4,14 +4,14 @@ import { Money } from '../../../../../../src/core/domain/money/money.js';
 import { WagerTransactionProcessor } from '../../../../../../src/modules/wagering/application/services/wager-transaction-processor.js';
 import { RejectionCode } from '../../../../../../src/modules/wagering/domain/failure-code.js';
 import {
-  type CreateWagerTransactionProps,
-  WagerTransaction,
-} from '../../../../../../src/modules/wagering/domain/wager-transaction.js';
-import {
   WagerTransactionKind,
   type WagerTransactionKind as Kind,
 } from '../../../../../../src/modules/wagering/domain/wager-transaction-kind.js';
 import { WagerTransactionStatus } from '../../../../../../src/modules/wagering/domain/wager-transaction-status.js';
+import {
+  type CreateWagerTransactionProps,
+  WagerTransaction,
+} from '../../../../../../src/modules/wagering/domain/wager-transaction.js';
 import { LedgerDirection } from '../../../../../../src/modules/wallet/domain/ledger-direction.js';
 import { Wallet } from '../../../../../../src/modules/wallet/domain/wallet.js';
 import {
@@ -54,7 +54,9 @@ function transactionProps(
   overrides: Partial<CreateWagerTransactionProps> = {},
 ): CreateWagerTransactionProps {
   transactionCounter += 1;
+
   const externalTransactionId = `external-${String(transactionCounter)}`;
+
   return {
     id: `transaction-${String(transactionCounter)}`,
     providerId: 'provider-a',
@@ -80,21 +82,27 @@ async function submit(
   const transaction = WagerTransaction.create(
     transactionProps(kind, overrides),
   );
+
   store.saveTransaction(transaction);
   await processStored(transaction.id);
+
   const stored = store.transaction(transaction.id);
+
   if (stored === undefined) {
     throw new Error('the transaction was not stored');
   }
+
   return stored;
 }
 
 async function processStored(transactionId: string): Promise<void> {
   const transaction = store.transaction(transactionId);
   const wallet = store.wallet('wallet-1');
+
   if (transaction === undefined || wallet === undefined) {
     throw new Error('missing fixture');
   }
+
   await processor.process(
     transaction,
     wallet,
@@ -134,7 +142,9 @@ describe('WagerTransactionProcessor', () => {
       expect(balance()).toBe('75.00 BRL');
       expect(store.wallet('wallet-1')?.version).toBe(4);
       expect(store.ledgerEntries).toHaveLength(1);
+
       const [entry] = store.ledgerEntries;
+
       expect(entry?.direction).toBe(LedgerDirection.Debit);
       expect(entry?.transactionId).toBe(bet.id);
       expect(entry?.balanceBefore.equals(brl('100.00'))).toBe(true);
@@ -150,14 +160,18 @@ describe('WagerTransactionProcessor', () => {
         'WagerTransactionProcessed',
         'WalletBalanceChanged',
       ]);
+
       const [processed, balanceChanged] = store.outboxMessages;
+
       expect(processed?.aggregateId).toBe(bet.id);
       expect(balanceChanged?.aggregateId).toBe('wallet-1');
+
       for (const message of store.outboxMessages) {
         expect(message.payload['correlationId']).toBe('correlation-1');
         expect(message.payload['causationId']).toBe('message-1');
         expect(message.occurredAt).toEqual(processedAt);
       }
+
       expect(processed?.id).not.toBe(balanceChanged?.id);
     });
 
@@ -188,8 +202,11 @@ describe('WagerTransactionProcessor', () => {
       const transaction = WagerTransaction.create(
         transactionProps(WagerTransactionKind.Bet),
       );
+
       store.saveTransaction(transaction);
+
       const wallet = store.wallet('wallet-1');
+
       if (wallet === undefined) {
         throw new Error('missing wallet');
       }
@@ -260,6 +277,7 @@ describe('WagerTransactionProcessor', () => {
       const win = WagerTransaction.create(
         transactionProps(WagerTransactionKind.Win, { money: brl('0.01') }),
       );
+
       store.saveTransaction(win);
 
       expect(await rejectionOf(processStored(win.id))).toBeInstanceOf(
@@ -313,6 +331,7 @@ describe('WagerTransactionProcessor', () => {
 
     it('is rejected the second time for the same bet', async () => {
       const bet = await submit(WagerTransactionKind.Bet);
+
       await submit(WagerTransactionKind.Refund, {
         referenceExternalTransactionId: bet.externalTransactionId,
       });
@@ -426,6 +445,7 @@ describe('WagerTransactionProcessor', () => {
 
     it('is rejected for a bet that was already refunded', async () => {
       const bet = await submit(WagerTransactionKind.Bet);
+
       await submit(WagerTransactionKind.Refund, {
         referenceExternalTransactionId: bet.externalTransactionId,
       });
@@ -442,6 +462,7 @@ describe('WagerTransactionProcessor', () => {
       const win = await submit(WagerTransactionKind.Win, {
         money: brl('50.00'),
       });
+
       await submit(WagerTransactionKind.Bet, { money: brl('150.00') });
 
       const rollback = await submit(WagerTransactionKind.Rollback, {
@@ -506,6 +527,7 @@ describe('WagerTransactionProcessor', () => {
       await processStored(refund.id);
 
       const processedRefund = store.transaction(refund.id);
+
       expect(processedRefund?.status).toBe(WagerTransactionStatus.Processed);
       expect(processedRefund?.referenceTransactionId).toBe(bet.id);
       expect(balance()).toBe('100.00 BRL');

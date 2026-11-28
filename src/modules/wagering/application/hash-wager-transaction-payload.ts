@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Of } from '../../../core/application/hashing/sha256-of.js';
 import {
   canonicalizeWagerTransactionPayload,
   type WagerTransactionPayload,
@@ -7,7 +7,5 @@ import {
 export function hashWagerTransactionPayload(
   payload: WagerTransactionPayload,
 ): string {
-  return createHash('sha256')
-    .update(canonicalizeWagerTransactionPayload(payload), 'utf8')
-    .digest('hex');
+  return sha256Of(canonicalizeWagerTransactionPayload(payload));
 }

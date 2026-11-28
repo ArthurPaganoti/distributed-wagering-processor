@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import {
   afterEach,
   beforeAll,
@@ -6,9 +9,6 @@ import {
   expect,
   it,
 } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import {
   createOpenApiDocument,
@@ -38,14 +38,17 @@ describe('OpenAPI documentation', () => {
 
   beforeAll(async () => {
     const objectRelationalMapper = await createTestObjectRelationalMapper();
+
     await objectRelationalMapper.close(true);
   });
 
   beforeEach(async () => {
     applyTestEnvironment();
+
     const testingModule = await Test.createTestingModule({
       imports: [RootModule],
     }).compile();
+
     application = testingModule.createNestApplication({ logger: false });
     serveOpenApiDocument(application);
     await application.init();
@@ -108,8 +111,11 @@ describe('OpenAPI documentation', () => {
         pathItem as Record<string, DocumentedOperation>,
       )) {
         const route = `${method.toUpperCase()} ${path}`;
+
         if (!operation.summary) undocumented.push(`${route} summary`);
+
         if (!operation.description) undocumented.push(`${route} description`);
+
         for (const [statusCode, response] of Object.entries(
           operation.responses ?? {},
         )) {

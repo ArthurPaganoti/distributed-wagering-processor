@@ -1,5 +1,5 @@
-import type { Wallet } from '../../domain/wallet.js';
 import type { WalletLedgerEntry } from '../../domain/wallet-ledger-entry.js';
+import type { Wallet } from '../../domain/wallet.js';
 
 export abstract class WalletReaderPort {
   abstract findById(walletId: string): Promise<Wallet | undefined>;

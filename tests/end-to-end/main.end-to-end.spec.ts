@@ -5,6 +5,7 @@ const applicationPort = '39123';
 
 async function waitUntilListening(port: string): Promise<Response> {
   const deadline = Date.now() + 15000;
+
   while (Date.now() < deadline) {
     try {
       return await fetch(`http://localhost:${port}/unmapped-route`);
@@ -12,12 +13,14 @@ async function waitUntilListening(port: string): Promise<Response> {
       await Bun.sleep(200);
     }
   }
+
   throw new Error(`Application did not start listening on port ${port}`);
 }
 
 async function isListening(port: string): Promise<boolean> {
   try {
     await fetch(`http://localhost:${port}/unmapped-route`);
+
     return true;
   } catch {
     return false;
@@ -33,6 +36,7 @@ describe('main', () => {
     });
 
     const response = await waitUntilListening(applicationPort);
+
     expect(response.status).toBe(404);
 
     applicationProcess.kill('SIGTERM');
@@ -99,6 +103,7 @@ describe('main', () => {
     await waitUntilListening(applicationPort);
     applicationProcess.kill('SIGTERM');
     await applicationProcess.exited;
+
     const output =
       (await new Response(applicationProcess.stdout).text()) +
       (await new Response(applicationProcess.stderr).text());

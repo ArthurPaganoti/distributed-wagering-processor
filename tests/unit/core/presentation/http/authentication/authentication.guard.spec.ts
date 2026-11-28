@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'bun:test';
 import {
   ForbiddenException,
   type HttpException,
@@ -6,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host.js';
+import { describe, expect, it } from 'bun:test';
 import {
   type AuthenticationRequest,
   type CallerIdentity,
@@ -27,6 +27,7 @@ class FixedProviderIdentity extends ProviderIdentityPort {
 
   authenticate(request: AuthenticationRequest) {
     this.receivedRequests.push(request);
+
     return Promise.resolve(this.callerIdentity);
   }
 }
@@ -70,14 +71,17 @@ function contextFor<Controller extends object>(
 ): ExecutionContextHost {
   const routeHandlers = controllerClass.prototype as Record<string, () => void>;
   const context = new ExecutionContextHost([request, {}, () => {}]);
+
   context.setType('http');
   context.getClass = () => controllerClass as never;
   context.getHandler = () => routeHandlers[routeName] as () => void;
+
   return context;
 }
 
 function guardWith(callerIdentity: CallerIdentity | undefined) {
   const identity = new FixedProviderIdentity(callerIdentity);
+
   return {
     identity,
     guard: new AuthenticationGuard(new Reflector(), identity),
@@ -92,6 +96,7 @@ async function captureHttpException(
   } catch (error) {
     return error as HttpException;
   }
+
   throw new Error('Expected the guard to reject the request');
 }
 

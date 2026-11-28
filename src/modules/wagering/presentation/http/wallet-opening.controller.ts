@@ -21,11 +21,9 @@ import {
 } from '../../../../core/presentation/http/correlation/correlation-id.middleware.js';
 import { ErrorResponse } from '../../../../core/presentation/http/errors/error.response.js';
 import { moneyFromRequest } from '../../../../core/presentation/http/money/money.schema.js';
+import { openApiSchemaOf } from '../../../../core/presentation/http/openapi/openapi-schema-of.js';
 import { ProtectedRouteDocumentation } from '../../../../core/presentation/http/openapi/protected-route-documentation.js';
-import {
-  openApiSchemaOf,
-  parseRequest,
-} from '../../../../core/presentation/http/validation/parse-request.js';
+import { parseRequest } from '../../../../core/presentation/http/validation/parse-request.js';
 import {
   toWalletResponse,
   WalletResponse,
@@ -73,6 +71,7 @@ export class WalletOpeningController {
       initialBalance: moneyFromRequest(initialBalance),
       correlationId: correlationIdOf(request),
     });
+
     return toWalletResponse(wallet);
   }
 }

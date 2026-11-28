@@ -1,5 +1,8 @@
 import type { MikroORM } from '@mikro-orm/postgresql';
 import { SQL } from 'bun';
+import { MikroOrmWageringUnitOfWork } from '../../infrastructure/database/mikro-orm-wagering-unit-of-work.js';
+import { SystemClock } from '../../infrastructure/system/system-clock.js';
+import { TimeOrderedIdentifierGenerator } from '../../infrastructure/system/time-ordered-identifier-generator.js';
 import { Money } from '../../src/core/domain/money/money.js';
 import { WagerTransactionProcessor } from '../../src/modules/wagering/application/services/wager-transaction-processor.js';
 import { OpenWalletUseCase } from '../../src/modules/wagering/application/use-cases/open-wallet.use-case.js';
@@ -9,9 +12,6 @@ import {
 } from '../../src/modules/wagering/application/use-cases/submit-wager-transaction.use-case.js';
 import { WagerTransactionKind } from '../../src/modules/wagering/domain/wager-transaction-kind.js';
 import type { Wallet } from '../../src/modules/wallet/domain/wallet.js';
-import { MikroOrmWageringUnitOfWork } from '../../infrastructure/database/mikro-orm-wagering-unit-of-work.js';
-import { SystemClock } from '../../infrastructure/system/system-clock.js';
-import { TimeOrderedIdentifierGenerator } from '../../infrastructure/system/time-ordered-identifier-generator.js';
 import { migrateTestDatabase } from './migrated-test-database.js';
 import { createTestObjectRelationalMapper } from './test-database.js';
 import { testEnvironment } from './test-environment.js';
@@ -59,9 +59,11 @@ export class WagerDatabaseInspector {
        GROUP BY wallet.id`,
       [walletId],
     );
+
     if (summary === undefined) {
       throw new Error(`The wallet ${walletId} does not exist`);
     }
+
     return summary;
   }
 
@@ -77,6 +79,7 @@ export class WagerDatabaseInspector {
       'SELECT * FROM wager_transactions WHERE id = $1',
       [transactionId],
     );
+
     return row;
   }
 
@@ -85,6 +88,7 @@ export class WagerDatabaseInspector {
       'SELECT event_type FROM outbox_messages WHERE aggregate_id = $1 ORDER BY occurred_at, event_type',
       [aggregateId],
     );
+
     return rows.map((row) => row.event_type);
   }
 
@@ -93,6 +97,7 @@ export class WagerDatabaseInspector {
       'SELECT * FROM outbox_messages WHERE id = $1',
       [eventId],
     );
+
     return row;
   }
 
@@ -100,6 +105,7 @@ export class WagerDatabaseInspector {
     const [row] = await this.query<{ total: number } & Row>(
       `SELECT count(*)::int AS total FROM ${table}`,
     );
+
     return row?.total ?? 0;
   }
 }
@@ -116,6 +122,7 @@ export class WageringTestApplication {
 
   static async start(): Promise<WageringTestApplication> {
     await migrateTestDatabase();
+
     const objectRelationalMapper = await createTestObjectRelationalMapper();
     const unitOfWork = new MikroOrmWageringUnitOfWork(objectRelationalMapper);
     const clock = new SystemClock();
@@ -127,6 +134,7 @@ export class WageringTestApplication {
       password: testEnvironment.POSTGRES_PASSWORD,
       database: testEnvironment.POSTGRES_DB,
     });
+
     return new WageringTestApplication(
       objectRelationalMapper,
       unitOfWork,
@@ -165,6 +173,7 @@ export class WageringTestApplication {
     const externalTransactionId =
       overrides.externalTransactionId ?? `transaction-${crypto.randomUUID()}`;
     const providerId = overrides.providerId ?? 'provider-a';
+
     return {
       idempotencyKey: `${providerId}:${externalTransactionId}`,
       providerId,

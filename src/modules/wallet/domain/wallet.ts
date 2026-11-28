@@ -1,3 +1,4 @@
+import { copyDate } from '../../../core/domain/dates/copy-date.js';
 import { CurrencyMismatchError } from '../../../core/domain/money/errors/currency-mismatch.error.js';
 import { Money } from '../../../core/domain/money/money.js';
 import { InsufficientFundsError } from './errors/insufficient-funds.error.js';
@@ -6,6 +7,7 @@ import { NonPositiveAmountError } from './errors/non-positive-amount.error.js';
 import { OpeningMovementRequiredError } from './errors/opening-movement-required.error.js';
 import { LedgerDirection } from './ledger-direction.js';
 import { WalletLedgerEntry } from './wallet-ledger-entry.js';
+import { firstWalletVersion } from './wallet-version.js';
 
 export interface WalletMovement {
   readonly ledgerEntryId: string;
@@ -36,8 +38,6 @@ export interface WalletState {
   readonly updatedAt: Date;
 }
 
-const initialVersion = 1;
-
 export class Wallet {
   private constructor(
     readonly id: string,
@@ -51,24 +51,29 @@ export class Wallet {
 
   static open(props: OpenWalletProps): OpenedWallet {
     const { id, playerId, initialBalance, openedAt, openingMovement } = props;
+
     if (initialBalance.isNegative()) {
       throw new NegativeInitialBalanceError(initialBalance);
     }
+
     const wallet = new Wallet(
       id,
       playerId,
       initialBalance.currency,
       initialBalance,
-      initialVersion,
-      new Date(openedAt.getTime()),
-      new Date(openedAt.getTime()),
+      firstWalletVersion,
+      copyDate(openedAt),
+      copyDate(openedAt),
     );
+
     if (initialBalance.isZero()) {
       return { wallet, openingEntry: undefined };
     }
-    if (!openingMovement) {
+
+    if (openingMovement === undefined) {
       throw new OpeningMovementRequiredError(id);
     }
+
     const openingEntry = WalletLedgerEntry.create({
       id: openingMovement.ledgerEntryId,
       walletId: id,
@@ -77,9 +82,10 @@ export class Wallet {
       money: initialBalance,
       balanceBefore: Money.zero(initialBalance.currency),
       balanceAfter: initialBalance,
-      walletVersion: initialVersion,
+      walletVersion: firstWalletVersion,
       createdAt: openedAt,
     });
+
     return { wallet, openingEntry };
   }
 
@@ -90,8 +96,8 @@ export class Wallet {
       state.currency,
       state.balance,
       state.version,
-      new Date(state.createdAt.getTime()),
-      new Date(state.updatedAt.getTime()),
+      copyDate(state.createdAt),
+      copyDate(state.updatedAt),
     );
   }
 
@@ -104,7 +110,7 @@ export class Wallet {
   }
 
   get updatedAt(): Date {
-    return new Date(this.lastUpdatedAt.getTime());
+    return copyDate(this.lastUpdatedAt);
   }
 
   isOwnedBy(playerId: string): boolean {
@@ -113,9 +119,11 @@ export class Wallet {
 
   debit(money: Money, movement: WalletMovement): WalletLedgerEntry {
     this.assertMovementAmount(money);
+
     if (this.currentBalance.isLessThan(money)) {
       throw new InsufficientFundsError(this.id, this.currentBalance, money);
     }
+
     return this.apply(
       LedgerDirection.Debit,
       money,
@@ -126,6 +134,7 @@ export class Wallet {
 
   credit(money: Money, movement: WalletMovement): WalletLedgerEntry {
     this.assertMovementAmount(money);
+
     return this.apply(
       LedgerDirection.Credit,
       money,
@@ -151,14 +160,17 @@ export class Wallet {
       walletVersion: this.currentVersion + 1,
       createdAt: movement.occurredAt,
     });
+
     this.currentBalance = entry.balanceAfter;
     this.currentVersion = entry.walletVersion;
-    this.lastUpdatedAt = new Date(movement.occurredAt.getTime());
+    this.lastUpdatedAt = copyDate(movement.occurredAt);
+
     return entry;
   }
 
   private assertMovementAmount(money: Money): void {
     this.assertSameCurrency(money);
+
     if (!money.isPositive()) {
       throw new NonPositiveAmountError(money);
     }

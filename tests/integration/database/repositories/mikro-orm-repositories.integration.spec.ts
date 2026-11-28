@@ -1,19 +1,19 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import {
   ForeignKeyConstraintViolationException,
   UniqueConstraintViolationException,
 } from '@mikro-orm/postgresql';
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { IntegrationEvent } from '../../../../src/core/domain/events/integration-event.js';
 import { OutboxMessage } from '../../../../src/core/domain/outbox/outbox-message.js';
 import { ExternalTransactionConflictError } from '../../../../src/modules/wagering/application/errors/external-transaction-conflict.error.js';
 import type { WageringRepositories } from '../../../../src/modules/wagering/application/ports/wagering-unit-of-work.port.js';
 import { RejectionCode } from '../../../../src/modules/wagering/domain/failure-code.js';
+import { WagerTransactionKind } from '../../../../src/modules/wagering/domain/wager-transaction-kind.js';
+import { WagerTransactionStatus } from '../../../../src/modules/wagering/domain/wager-transaction-status.js';
 import {
   type CreateWagerTransactionProps,
   WagerTransaction,
 } from '../../../../src/modules/wagering/domain/wager-transaction.js';
-import { WagerTransactionKind } from '../../../../src/modules/wagering/domain/wager-transaction-kind.js';
-import { WagerTransactionStatus } from '../../../../src/modules/wagering/domain/wager-transaction-status.js';
 import { ConcurrentWalletUpdateError } from '../../../../src/modules/wallet/application/errors/concurrent-wallet-update.error.js';
 import { WalletAlreadyExistsError } from '../../../../src/modules/wallet/application/errors/wallet-already-exists.error.js';
 import { Wallet } from '../../../../src/modules/wallet/domain/wallet.js';
@@ -48,7 +48,9 @@ async function emptyWallet(playerId = `player-${crypto.randomUUID()}`) {
     initialBalance: brl('0.00'),
     openedAt: now,
   });
+
   await run((repositories) => repositories.wallets.add(wallet));
+
   return wallet;
 }
 
@@ -57,6 +59,7 @@ function transactionProps(
   overrides: Partial<CreateWagerTransactionProps> = {},
 ): CreateWagerTransactionProps {
   const externalTransactionId = `external-${crypto.randomUUID()}`;
+
   return {
     id: crypto.randomUUID(),
     providerId: 'provider-a',
@@ -146,15 +149,19 @@ describe('MikroORM repositories', () => {
 
       await run(async (repositories) => {
         const locked = await repositories.wallets.findForUpdate(wallet.id);
+
         if (locked === undefined) {
           throw new Error('missing wallet');
         }
+
         await repositories.wagerTransactions.add(bet);
+
         const entry = locked.debit(bet.money, {
           ledgerEntryId: crypto.randomUUID(),
           transactionId: bet.id,
           occurredAt: now,
         });
+
         bet.markProcessed({
           referenceTransactionId: undefined,
           observedBalance: entry.balanceAfter,
@@ -165,6 +172,7 @@ describe('MikroORM repositories', () => {
       });
 
       const summary = await application.inspector.ledgerSummary(wallet.id);
+
       expect(summary.balance).toBe('60.00');
       expect(summary.version).toBe(2);
       expect(summary.ledgerBalance).toBe('60.00');
@@ -181,9 +189,11 @@ describe('MikroORM repositories', () => {
         createdAt: wallet.createdAt,
         updatedAt: wallet.updatedAt,
       });
+
       await application.submitWagerTransaction.execute(
         application.command(wallet, { money: brl('10.00') }),
       );
+
       const entry = stale.debit(brl('10.00'), {
         ledgerEntryId: crypto.randomUUID(),
         transactionId: crypto.randomUUID(),
@@ -220,11 +230,14 @@ describe('MikroORM repositories', () => {
         });
         events.push('first released');
       });
+
       await firstHasLock;
+
       const second = run(async (repositories) => {
         await repositories.wallets.findForUpdate(wallet.id);
         events.push('second locked');
       });
+
       await Bun.sleep(200);
       events.push('waited');
       releaseFirst();
@@ -254,11 +267,13 @@ describe('MikroORM repositories', () => {
           releaseFirst = resolve;
         });
       });
+
       await firstHasLock;
 
       const other = await run((repositories) =>
         repositories.wallets.findForUpdate(otherWallet.id),
       );
+
       releaseFirst();
       await first;
 
@@ -290,6 +305,7 @@ describe('MikroORM repositories', () => {
     it('refuses the same external transaction under another key when claiming', async () => {
       const wallet = await emptyWallet();
       const props = transactionProps(wallet);
+
       await run((repositories) =>
         repositories.wagerTransactions.claim(WagerTransaction.create(props)),
       );
@@ -312,6 +328,7 @@ describe('MikroORM repositories', () => {
     it('refuses the same external transaction under another key when adding', async () => {
       const wallet = await emptyWallet();
       const props = transactionProps(wallet);
+
       await run((repositories) =>
         repositories.wagerTransactions.add(WagerTransaction.create(props)),
       );
@@ -350,6 +367,7 @@ describe('MikroORM repositories', () => {
     it('finds a transaction by its key and by its external id', async () => {
       const wallet = await emptyWallet();
       const transaction = WagerTransaction.create(transactionProps(wallet));
+
       await run((repositories) =>
         repositories.wagerTransactions.add(transaction),
       );
@@ -382,6 +400,7 @@ describe('MikroORM repositories', () => {
     it('updates the outcome of a transaction', async () => {
       const wallet = await emptyWallet();
       const transaction = WagerTransaction.create(transactionProps(wallet));
+
       await run((repositories) =>
         repositories.wagerTransactions.add(transaction),
       );
@@ -397,6 +416,7 @@ describe('MikroORM repositories', () => {
           transaction.idempotencyKey,
         ),
       );
+
       expect(stored?.status).toBe(WagerTransactionStatus.Rejected);
       expect(stored?.failureCode).toBe(RejectionCode.WalletOwnerMismatch);
       expect(stored?.observedBalance?.equals(brl('0.00'))).toBe(true);
@@ -409,6 +429,7 @@ describe('MikroORM repositories', () => {
       const otherBet = await application.submitWagerTransaction.execute(
         application.command(wallet),
       );
+
       await application.submitWagerTransaction.execute(
         application.command(wallet, {
           kind: WagerTransactionKind.Refund,
@@ -440,6 +461,7 @@ describe('MikroORM repositories', () => {
       await run((repositories) => repositories.outbox.add([message]));
 
       const stored = await application.inspector.outboxMessage(message.id);
+
       expect(stored?.['event_type']).toBe('SomethingHappened');
       expect(stored?.['aggregate_id']).toBe(wallet.id);
       expect(stored?.['attempts']).toBe(0);
@@ -489,6 +511,7 @@ describe('MikroORM repositories', () => {
           money: brl('10.00'),
         }),
       );
+
       bet.markProcessed({
         referenceTransactionId: undefined,
         observedBalance: brl('90.00'),

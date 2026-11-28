@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { InvalidConfigurationError } from '../errors/invalid-configuration.error.js';
 
 export type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -26,4 +27,28 @@ export function parseEnvironment<Output>(
       (issue) => `${issue.path.join('.')}: ${issue.message}`,
     ),
   };
+}
+
+export function mapEnvironment<Parsed, Output>(
+  schema: z.ZodType<Parsed>,
+  environment: Environment,
+  build: (parsed: Parsed) => Output,
+): EnvironmentParseResult<Output> {
+  const result = parseEnvironment(schema, environment);
+
+  if (!result.success) {
+    return result;
+  }
+
+  return { success: true, data: build(result.data) };
+}
+
+export function configurationOrThrow<Output>(
+  result: EnvironmentParseResult<Output>,
+): Output {
+  if (!result.success) {
+    throw new InvalidConfigurationError(result.problems);
+  }
+
+  return result.data;
 }

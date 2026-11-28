@@ -15,3 +15,9 @@ export class MoneyResponse {
 export function toMoneyResponse(money: Money): MoneyResponse {
   return money.toJSON();
 }
+
+export function toOptionalMoneyResponse(
+  money: Money | undefined,
+): MoneyResponse | null {
+  return money === undefined ? null : toMoneyResponse(money);
+}

@@ -1,4 +1,4 @@
-import { ProviderMismatchError } from '../../../../core/application/errors/provider-mismatch.error.js';
+import { assertActsForOwnProvider } from '../../../../core/application/assert-acts-for-own-provider.js';
 import type { WagerTransaction } from '../../domain/wager-transaction.js';
 import { WagerTransactionNotFoundError } from '../errors/wager-transaction-not-found.error.js';
 import type { WagerTransactionReaderPort } from '../ports/wager-transaction-reader.port.js';
@@ -17,21 +17,20 @@ export class FindProviderWagerTransactionUseCase {
   ): Promise<WagerTransaction> {
     const { providerId, externalTransactionId, authenticatedProviderId } =
       query;
-    if (
-      authenticatedProviderId !== undefined &&
-      authenticatedProviderId !== providerId
-    ) {
-      throw new ProviderMismatchError(authenticatedProviderId, providerId);
-    }
+
+    assertActsForOwnProvider(authenticatedProviderId, providerId);
+
     const transaction = await this.transactions.findByExternalTransactionId(
       providerId,
       externalTransactionId,
     );
+
     if (transaction === undefined) {
       throw new WagerTransactionNotFoundError(
         `${externalTransactionId} of provider ${providerId}`,
       );
     }
+
     return transaction;
   }
 }

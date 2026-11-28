@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { SQSClient } from '@aws-sdk/client-sqs';
 import { Test } from '@nestjs/testing';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { ConfigurationModule } from '../../../../infrastructure/configuration/configuration.module.js';
 import { MessagingModule } from '../../../../infrastructure/messaging/messaging.module.js';
 import { testEnvironment } from '../../../support/test-environment.js';
@@ -36,6 +36,7 @@ describe('MessagingModule', () => {
     const queueClient = testingModule.get(SQSClient);
     let destroyed = false;
     const originalDestroy = queueClient.destroy.bind(queueClient);
+
     queueClient.destroy = () => {
       destroyed = true;
       originalDestroy();

@@ -56,6 +56,7 @@ function captureError(action: () => unknown): unknown {
   } catch (error) {
     return error;
   }
+
   throw new Error('Expected the action to throw');
 }
 
@@ -238,7 +239,9 @@ describe('Wallet', () => {
       );
 
       expect(error).toBeInstanceOf(InsufficientFundsError);
+
       const insufficientFunds = error as InsufficientFundsError;
+
       expect(insufficientFunds.walletId).toBe('wallet-1');
       expect(insufficientFunds.balance.equals(brl('100.00'))).toBe(true);
       expect(insufficientFunds.requestedAmount.equals(brl('100.01'))).toBe(
@@ -429,7 +432,9 @@ describe('Wallet', () => {
       entries.forEach((entry, index) => {
         expect(entry.isBalanced()).toBe(true);
         expect(entry.walletVersion).toBe(index + 1);
+
         const previousEntry = entries[index - 1];
+
         if (previousEntry) {
           expect(entry.balanceBefore.equals(previousEntry.balanceAfter)).toBe(
             true,
@@ -443,6 +448,7 @@ describe('Wallet', () => {
             : total.subtract(entry.money),
         Money.zero('BRL'),
       );
+
       expect(ledgerTotal.equals(wallet.balance)).toBe(true);
       expect(wallet.balance.equals(brl('0.01'))).toBe(true);
       expect(wallet.version).toBe(5);

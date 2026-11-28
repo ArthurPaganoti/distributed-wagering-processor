@@ -1,5 +1,13 @@
 import { HttpStatus } from '@nestjs/common';
 
+export const retryAfterSeconds = 1;
+export const retryAfterHeader = 'Retry-After';
+export const internalErrorCode = 'INTERNAL_ERROR';
+export const internalErrorMessage = 'Unexpected error';
+export const genericHttpErrorCode = 'HTTP_ERROR';
+export const unauthenticatedCode = 'AUTH_UNAUTHENTICATED';
+export const forbiddenCode = 'AUTH_FORBIDDEN';
+
 export const httpStatusByErrorCode: Readonly<Record<string, HttpStatus>> = {
   INVALID_REQUEST: HttpStatus.BAD_REQUEST,
   IDEMPOTENCY_KEY_REQUIRED: HttpStatus.BAD_REQUEST,
@@ -25,12 +33,10 @@ export const httpStatusByErrorCode: Readonly<Record<string, HttpStatus>> = {
 
 export const errorCodeByHttpStatus: Readonly<Record<number, string>> = {
   [HttpStatus.BAD_REQUEST]: 'INVALID_REQUEST',
-  [HttpStatus.UNAUTHORIZED]: 'AUTH_UNAUTHENTICATED',
-  [HttpStatus.FORBIDDEN]: 'AUTH_FORBIDDEN',
+  [HttpStatus.UNAUTHORIZED]: unauthenticatedCode,
+  [HttpStatus.FORBIDDEN]: forbiddenCode,
   [HttpStatus.NOT_FOUND]: 'ROUTE_NOT_FOUND',
   [HttpStatus.METHOD_NOT_ALLOWED]: 'METHOD_NOT_ALLOWED',
   [HttpStatus.PAYLOAD_TOO_LARGE]: 'PAYLOAD_TOO_LARGE',
   [HttpStatus.UNSUPPORTED_MEDIA_TYPE]: 'UNSUPPORTED_MEDIA_TYPE',
 };
-
-export const retryAfterInSeconds = 1;

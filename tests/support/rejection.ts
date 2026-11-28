@@ -4,5 +4,6 @@ export async function rejectionOf(action: Promise<unknown>): Promise<unknown> {
   } catch (error) {
     return error;
   }
+
   throw new Error('Expected the action to fail');
 }

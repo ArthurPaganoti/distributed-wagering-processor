@@ -5,7 +5,7 @@ import {
 } from '../../../../../../src/modules/health/application/ports/dependency-health-check.port.js';
 import {
   CheckReadinessUseCase,
-  defaultHealthCheckTimeoutInMilliseconds,
+  defaultHealthCheckTimeoutMilliseconds,
   failedCheckDetails,
 } from '../../../../../../src/modules/health/application/use-cases/check-readiness.use-case.js';
 
@@ -141,6 +141,6 @@ describe('CheckReadinessUseCase', () => {
   });
 
   it('waits two seconds for each dependency by default', () => {
-    expect(defaultHealthCheckTimeoutInMilliseconds).toBe(2000);
+    expect(defaultHealthCheckTimeoutMilliseconds).toBe(2000);
   });
 });

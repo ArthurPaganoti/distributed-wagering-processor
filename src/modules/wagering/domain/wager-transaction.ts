@@ -1,3 +1,7 @@
+import {
+  copyDate,
+  copyOptionalDate,
+} from '../../../core/domain/dates/copy-date.js';
 import type { Money } from '../../../core/domain/money/money.js';
 import { LedgerDirection } from '../../wallet/domain/ledger-direction.js';
 import { InvalidTransactionAmountError } from './errors/invalid-transaction-amount.error.js';
@@ -16,13 +20,13 @@ import {
   type ReferenceEvaluation,
   ReferenceOutcome,
 } from './reference-evaluation.js';
-import { WagerTransactionKind } from './wager-transaction-kind.js';
 import {
   LedgerEffect,
   ReferenceRequirement,
   type WagerTransactionKindPolicy,
   wagerTransactionKindPolicies,
 } from './wager-transaction-kind-policy.js';
+import { WagerTransactionKind } from './wager-transaction-kind.js';
 import type { WagerTransactionPayload } from './wager-transaction-payload.js';
 import {
   allowedStatusTransitions,
@@ -30,6 +34,7 @@ import {
 } from './wager-transaction-status.js';
 
 export const internalProviderId = 'internal';
+export const openingIdentifierPrefix = 'opening:';
 
 export interface OpeningPayloadProps {
   readonly walletId: string;
@@ -40,7 +45,8 @@ export interface OpeningPayloadProps {
 export function describeOpeningPayload(
   props: OpeningPayloadProps,
 ): WagerTransactionPayload {
-  const openingIdentifier = `opening:${props.walletId}`;
+  const openingIdentifier = `${openingIdentifierPrefix}${props.walletId}`;
+
   return {
     providerId: internalProviderId,
     externalTransactionId: openingIdentifier,
@@ -119,28 +125,34 @@ export class WagerTransaction {
 
   static create(props: CreateWagerTransactionProps): WagerTransaction {
     const policy = wagerTransactionKindPolicies[props.kind];
+
     if (!policy.submittable) {
       throw new KindNotSubmittableError(props.kind);
     }
+
     if (props.providerId === internalProviderId) {
       throw new ReservedProviderError(props.providerId);
     }
+
     WagerTransaction.assertAmount(props.kind, props.money, policy);
     WagerTransaction.assertReference(
       props.kind,
       props.referenceExternalTransactionId,
       policy,
     );
+
     return WagerTransaction.pending(props);
   }
 
   static createOpening(props: CreateOpeningTransactionProps): WagerTransaction {
     const payload = describeOpeningPayload(props);
+
     WagerTransaction.assertAmount(
       payload.kind,
       payload.money,
       wagerTransactionKindPolicies[payload.kind],
     );
+
     return WagerTransaction.pending({
       ...payload,
       id: props.id,
@@ -164,14 +176,12 @@ export class WagerTransaction {
       state.kind,
       state.money,
       state.referenceExternalTransactionId,
-      new Date(state.createdAt.getTime()),
+      copyDate(state.createdAt),
       state.status,
       state.referenceTransactionId,
       state.failureCode,
       state.observedBalance,
-      state.processedAt === undefined
-        ? undefined
-        : new Date(state.processedAt.getTime()),
+      copyOptionalDate(state.processedAt),
     );
   }
 
@@ -192,43 +202,52 @@ export class WagerTransaction {
   }
 
   get processedAt(): Date | undefined {
-    return this.recordedProcessedAt === undefined
-      ? undefined
-      : new Date(this.recordedProcessedAt.getTime());
+    return copyOptionalDate(this.recordedProcessedAt);
   }
 
   markProcessed(outcome: ProcessingOutcome): void {
     const { referenceTransactionId } = outcome;
-    if (this.requiresReference() && referenceTransactionId === undefined) {
+
+    const isMissingResolvedReference =
+      this.requiresReference() && referenceTransactionId === undefined;
+
+    if (isMissingResolvedReference) {
       throw new ReferenceRequiredError(this.kind);
     }
-    if (
+
+    const resolvesAnUnexpectedReference =
       this.referenceExternalTransactionId === undefined &&
-      referenceTransactionId !== undefined
-    ) {
+      referenceTransactionId !== undefined;
+
+    if (resolvesAnUnexpectedReference) {
       throw new ReferenceNotAllowedError(this.kind);
     }
+
     this.transitionTo(WagerTransactionStatus.Processed);
+
     this.resolvedReferenceTransactionId = referenceTransactionId;
     this.recordedObservedBalance = outcome.observedBalance;
-    this.recordedProcessedAt = new Date(outcome.processedAt.getTime());
+    this.recordedProcessedAt = copyDate(outcome.processedAt);
   }
 
   markPendingReference(): void {
     if (this.referenceExternalTransactionId === undefined) {
       throw new ReferenceRequiredError(this.kind);
     }
+
     this.transitionTo(WagerTransactionStatus.PendingReference);
   }
 
   reject(rejectionCode: RejectionCode, observedBalance?: Money): void {
     this.transitionTo(WagerTransactionStatus.Rejected);
+
     this.recordedFailureCode = rejectionCode;
     this.recordedObservedBalance = observedBalance;
   }
 
   fail(failureCode: InfrastructureFailureCode): void {
     this.transitionTo(WagerTransactionStatus.Failed);
+
     this.recordedFailureCode = failureCode;
   }
 
@@ -256,38 +275,60 @@ export class WagerTransaction {
     switch (this.policy().ledgerEffect) {
       case LedgerEffect.Debit:
         return LedgerDirection.Debit;
+
       case LedgerEffect.Credit:
         return LedgerDirection.Credit;
+
       case LedgerEffect.None:
         throw new NoLedgerEffectError(this.kind);
+
       case LedgerEffect.InverseOfReference:
         if (reference === undefined) {
           throw new ReferenceRequiredError(this.kind);
         }
+
         return inverseDirections[reference.ledgerDirectionFor()];
     }
   }
 
   evaluateReference(reference: WagerTransaction): ReferenceEvaluation {
     const policy = this.policy();
+
     if (!this.belongsToTheSameRoundAs(reference)) {
-      return WagerTransaction.rejected(RejectionCode.ReferenceMismatch);
+      return WagerTransaction.rejectedEvaluation(
+        RejectionCode.ReferenceMismatch,
+      );
     }
+
     if (!policy.allowedReferenceKinds.includes(reference.kind)) {
-      return WagerTransaction.rejected(RejectionCode.InvalidReferenceKind);
+      return WagerTransaction.rejectedEvaluation(
+        RejectionCode.InvalidReferenceKind,
+      );
     }
+
     if (reference.money.currency !== this.money.currency) {
-      return WagerTransaction.rejected(RejectionCode.CurrencyMismatch);
+      return WagerTransaction.rejectedEvaluation(
+        RejectionCode.CurrencyMismatch,
+      );
     }
-    if (policy.reversal && !reference.money.equals(this.money)) {
-      return WagerTransaction.rejected(RejectionCode.AmountMismatch);
+
+    const reversesAnotherAmount =
+      this.isReversal() && !reference.money.equals(this.money);
+
+    if (reversesAnotherAmount) {
+      return WagerTransaction.rejectedEvaluation(RejectionCode.AmountMismatch);
     }
+
     if (reference.status === WagerTransactionStatus.Processed) {
       return { outcome: ReferenceOutcome.Accepted };
     }
+
     if (reference.isTerminal()) {
-      return WagerTransaction.rejected(RejectionCode.ReferenceNotProcessed);
+      return WagerTransaction.rejectedEvaluation(
+        RejectionCode.ReferenceNotProcessed,
+      );
     }
+
     return { outcome: ReferenceOutcome.Waiting };
   }
 
@@ -309,6 +350,7 @@ export class WagerTransaction {
         nextStatus,
       );
     }
+
     this.currentStatus = nextStatus;
   }
 
@@ -330,7 +372,7 @@ export class WagerTransaction {
       props.kind,
       props.money,
       props.referenceExternalTransactionId,
-      new Date(props.createdAt.getTime()),
+      copyDate(props.createdAt),
       WagerTransactionStatus.Pending,
       undefined,
       undefined,
@@ -344,7 +386,9 @@ export class WagerTransaction {
     money: Money,
     policy: WagerTransactionKindPolicy,
   ): void {
-    if (money.isNegative() || (money.isZero() && !policy.allowsZeroAmount)) {
+    const isRefusedZero = money.isZero() && !policy.allowsZeroAmount;
+
+    if (money.isNegative() || isRefusedZero) {
       throw new InvalidTransactionAmountError(kind, money);
     }
   }
@@ -355,21 +399,27 @@ export class WagerTransaction {
     policy: WagerTransactionKindPolicy,
   ): void {
     const hasReference = referenceExternalTransactionId !== undefined;
-    if (
+
+    const isMissingRequiredReference =
       policy.referenceRequirement === ReferenceRequirement.Required &&
-      !hasReference
-    ) {
+      !hasReference;
+
+    if (isMissingRequiredReference) {
       throw new ReferenceRequiredError(kind);
     }
-    if (
+
+    const hasForbiddenReference =
       policy.referenceRequirement === ReferenceRequirement.Forbidden &&
-      hasReference
-    ) {
+      hasReference;
+
+    if (hasForbiddenReference) {
       throw new ReferenceNotAllowedError(kind);
     }
   }
 
-  private static rejected(rejectionCode: RejectionCode): ReferenceEvaluation {
+  private static rejectedEvaluation(
+    rejectionCode: RejectionCode,
+  ): ReferenceEvaluation {
     return { outcome: ReferenceOutcome.Rejected, rejectionCode };
   }
 }

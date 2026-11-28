@@ -54,6 +54,7 @@ function captureError(action: () => unknown): unknown {
   } catch (error) {
     return error;
   }
+
   throw new Error('Expected the action to throw');
 }
 

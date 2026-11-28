@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import { InvalidMoneyAmountError } from '../../../../../../src/core/domain/money/errors/invalid-money-amount.error.js';
 import { Money } from '../../../../../../src/core/domain/money/money.js';
-import { toMoneyResponse } from '../../../../../../src/core/presentation/http/money/money.response.js';
+import {
+  toMoneyResponse,
+  toOptionalMoneyResponse,
+} from '../../../../../../src/core/presentation/http/money/money.response.js';
 import {
   moneyFromRequest,
   moneySchema,
@@ -44,5 +47,17 @@ describe('toMoneyResponse', () => {
     expect(
       toMoneyResponse(Money.from({ amount: '5', currency: 'BRL' })),
     ).toEqual({ amount: '5.00', currency: 'BRL' });
+  });
+});
+
+describe('toOptionalMoneyResponse', () => {
+  it('writes money that exists', () => {
+    expect(
+      toOptionalMoneyResponse(Money.from({ amount: '5', currency: 'BRL' })),
+    ).toEqual({ amount: '5.00', currency: 'BRL' });
+  });
+
+  it('writes null when there is no money', () => {
+    expect(toOptionalMoneyResponse(undefined)).toBeNull();
   });
 });

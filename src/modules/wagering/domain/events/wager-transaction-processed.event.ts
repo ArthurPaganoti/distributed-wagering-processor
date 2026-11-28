@@ -4,8 +4,8 @@ import {
   IntegrationEvent,
 } from '../../../../core/domain/events/integration-event.js';
 import type { MoneyProps } from '../../../../core/domain/money/money.js';
-import type { WagerTransaction } from '../wager-transaction.js';
 import { WagerTransactionStatus } from '../wager-transaction-status.js';
+import type { WagerTransaction } from '../wager-transaction.js';
 import { assertTransactionStatus } from './assert-transaction-status.js';
 import {
   describeWagerTransaction,
@@ -33,13 +33,16 @@ export class WagerTransactionProcessed extends IntegrationEvent<WagerTransaction
       transaction,
       WagerTransactionStatus.Processed,
     );
+
     const { observedBalance, processedAt } = transaction;
+
     if (observedBalance === undefined || processedAt === undefined) {
       throw new InvalidEventSourceError(
         eventType,
         `transaction ${transaction.id} has no recorded balance or processing time`,
       );
     }
+
     return new WagerTransactionProcessed({
       ...context,
       aggregateId: transaction.id,

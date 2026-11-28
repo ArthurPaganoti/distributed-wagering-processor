@@ -1,4 +1,5 @@
 import { defineEntity, p } from '@mikro-orm/postgresql';
+import { currencyColumn, moneyAmountColumn } from './columns.js';
 
 export const WalletLedgerEntryRecord = defineEntity({
   name: 'WalletLedgerEntryRecord',
@@ -8,10 +9,10 @@ export const WalletLedgerEntryRecord = defineEntity({
     walletId: p.uuid(),
     transactionId: p.uuid(),
     direction: p.text(),
-    amount: p.decimal('string').precision(20).scale(2),
-    currency: p.character().length(3),
-    balanceBefore: p.decimal('string').precision(20).scale(2),
-    balanceAfter: p.decimal('string').precision(20).scale(2),
+    amount: moneyAmountColumn(),
+    currency: currencyColumn(),
+    balanceBefore: moneyAmountColumn(),
+    balanceAfter: moneyAmountColumn(),
     walletVersion: p.integer(),
     createdAt: p.datetime(),
   },

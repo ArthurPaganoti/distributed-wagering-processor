@@ -1,3 +1,4 @@
+import type { MikroORM } from '@mikro-orm/postgresql';
 import {
   afterAll,
   beforeAll,
@@ -6,7 +7,6 @@ import {
   expect,
   it,
 } from 'bun:test';
-import type { MikroORM } from '@mikro-orm/postgresql';
 import { createTestObjectRelationalMapper } from '../../support/test-database.js';
 import { testEnvironment } from '../../support/test-environment.js';
 
@@ -22,6 +22,7 @@ async function runPackageScript(
   const output =
     (await new Response(scriptProcess.stdout).text()) +
     (await new Response(scriptProcess.stderr).text());
+
   return { exitCode, output };
 }
 
@@ -46,17 +47,20 @@ describe('Migration command line', () => {
 
     const pendingMigrations =
       await objectRelationalMapper.migrator.getPending();
+
     expect(result.exitCode).toBe(0);
     expect(pendingMigrations).toHaveLength(0);
   }, 30000);
 
   it('reverts the last migration with the migration down script', async () => {
     await objectRelationalMapper.migrator.up();
+
     const executedBefore = await objectRelationalMapper.migrator.getExecuted();
 
     const result = await runPackageScript('migration:down');
 
     const executedAfter = await objectRelationalMapper.migrator.getExecuted();
+
     expect(result.exitCode).toBe(0);
     expect(executedAfter).toHaveLength(executedBefore.length - 1);
   }, 30000);

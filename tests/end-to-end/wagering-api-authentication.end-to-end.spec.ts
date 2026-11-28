@@ -1,6 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import request from 'supertest';
 import {
   type AuthorizationScope,
@@ -42,6 +42,7 @@ async function startApplication(
     .overrideProvider(ProviderIdentityPort)
     .useValue(new FixedProviderIdentity(identity))
     .compile();
+
   return testingModule.createNestApplication({ logger: false }).init();
 }
 
@@ -82,11 +83,14 @@ describe('Wagering api with authentication turned on', () => {
     walletReader = await startApplication(
       providerIdentity(undefined, ['wallets:read']),
     );
+
     const opened = await request(providerA.getHttpServer())
       .post('/wallets')
       .send({ playerId, initialBalance: { amount: '100.00', currency: 'BRL' } })
       .expect(201);
+
     walletId = String(opened.body.id);
+
     for (const [application, providerId] of [
       [providerA, 'provider-a'],
       [providerB, 'provider-b'],
@@ -98,6 +102,7 @@ describe('Wagering api with authentication turned on', () => {
         .send(transactionBody(walletId, playerId, providerId, externalId))
         .expect(200);
       const created = { id: String(answer.body.transactionId), externalId };
+
       if (providerId === 'provider-a') {
         providerATransaction = created;
       } else {

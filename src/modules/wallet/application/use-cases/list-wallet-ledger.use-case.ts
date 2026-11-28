@@ -13,24 +13,33 @@ export interface WalletLedgerPage {
   readonly nextAfterWalletVersion: number | undefined;
 }
 
+const startOfLedger = 0;
+const lookaheadEntries = 1;
+
 export class ListWalletLedgerUseCase {
   constructor(private readonly wallets: WalletReaderPort) {}
 
   async execute(query: ListWalletLedgerQuery): Promise<WalletLedgerPage> {
-    if ((await this.wallets.findById(query.walletId)) === undefined) {
+    const wallet = await this.wallets.findById(query.walletId);
+
+    if (wallet === undefined) {
       throw new WalletNotFoundError(query.walletId);
     }
+
+    const afterWalletVersion = query.afterWalletVersion ?? startOfLedger;
+    const limitWithLookahead = query.limit + lookaheadEntries;
     const entries = await this.wallets.listLedgerEntries(
       query.walletId,
-      query.afterWalletVersion ?? 0,
-      query.limit + 1,
+      afterWalletVersion,
+      limitWithLookahead,
     );
+
     const page = entries.slice(0, query.limit);
-    const lastEntry = page.at(-1);
-    return {
-      entries: page,
-      nextAfterWalletVersion:
-        entries.length > query.limit ? lastEntry?.walletVersion : undefined,
-    };
+    const hasNextPage = entries.length > query.limit;
+    const nextAfterWalletVersion = hasNextPage
+      ? page.at(-1)?.walletVersion
+      : undefined;
+
+    return { entries: page, nextAfterWalletVersion };
   }
 }

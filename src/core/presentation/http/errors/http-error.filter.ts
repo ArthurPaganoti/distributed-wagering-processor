@@ -7,25 +7,22 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { errorCodeOf } from '../../../errors/error-code-of.js';
 import { InvalidRequestError } from '../validation/invalid-request.error.js';
 import type { ErrorResponse } from './error.response.js';
 import {
   errorCodeByHttpStatus,
+  genericHttpErrorCode,
   httpStatusByErrorCode,
-  retryAfterInSeconds,
+  internalErrorCode,
+  internalErrorMessage,
+  retryAfterHeader,
+  retryAfterSeconds,
 } from './http-status-by-error-code.js';
 
 interface ResolvedError {
   readonly status: number;
   readonly body: ErrorResponse;
-}
-
-function codeOf(exception: unknown): string | undefined {
-  if (exception instanceof Error && 'code' in exception) {
-    const { code } = exception as { code: unknown };
-    return typeof code === 'string' ? code : undefined;
-  }
-  return undefined;
 }
 
 @Catch()
@@ -35,9 +32,11 @@ export class HttpErrorFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<Response>();
     const { status, body } = this.resolve(exception);
+
     if (status === HttpStatus.SERVICE_UNAVAILABLE) {
-      response.setHeader('Retry-After', String(retryAfterInSeconds));
+      response.setHeader(retryAfterHeader, String(retryAfterSeconds));
     }
+
     response.status(status).json(body);
   }
 
@@ -45,50 +44,44 @@ export class HttpErrorFilter implements ExceptionFilter {
     if (exception instanceof HttpException) {
       return HttpErrorFilter.fromHttpException(exception);
     }
-    const code = codeOf(exception);
+
+    const code = errorCodeOf(exception);
     const status = code === undefined ? undefined : httpStatusByErrorCode[code];
-    if (
-      code !== undefined &&
-      status !== undefined &&
-      exception instanceof Error
-    ) {
-      return {
-        status,
-        body: {
-          code,
-          message: exception.message,
-          ...(exception instanceof InvalidRequestError
-            ? { details: exception.details }
-            : {}),
-        },
-      };
+    const isKnownError =
+      code !== undefined && status !== undefined && exception instanceof Error;
+
+    if (isKnownError) {
+      const { message } = exception;
+
+      if (exception instanceof InvalidRequestError) {
+        return {
+          status,
+          body: { code, message, details: exception.details },
+        };
+      }
+
+      return { status, body: { code, message } };
     }
+
     this.logger.error(exception);
+
     return {
       status: HttpStatus.INTERNAL_SERVER_ERROR,
-      body: { code: 'INTERNAL_ERROR', message: 'Unexpected error' },
+      body: { code: internalErrorCode, message: internalErrorMessage },
     };
   }
 
   private static fromHttpException(exception: HttpException): ResolvedError {
     const status = exception.getStatus();
-    const answer = exception.getResponse();
-    if (
-      typeof answer === 'object' &&
-      'code' in answer &&
-      typeof answer.code === 'string'
-    ) {
-      return {
-        status,
-        body: { code: answer.code, message: exception.message },
-      };
+    const { message } = exception;
+    const stableCode = errorCodeOf(exception.getResponse());
+
+    if (stableCode !== undefined) {
+      return { status, body: { code: stableCode, message } };
     }
-    return {
-      status,
-      body: {
-        code: errorCodeByHttpStatus[status] ?? 'HTTP_ERROR',
-        message: exception.message,
-      },
-    };
+
+    const code = errorCodeByHttpStatus[status] ?? genericHttpErrorCode;
+
+    return { status, body: { code, message } };
   }
 }

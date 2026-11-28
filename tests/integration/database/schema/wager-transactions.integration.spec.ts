@@ -33,6 +33,7 @@ async function processedBet(
     balanceAfter: '75.00',
     walletVersion: 2,
   });
+
   return transaction.id;
 }
 
@@ -281,6 +282,7 @@ describe('wager_transactions table', () => {
     it('refuses the same idempotency key twice for the same provider', async () => {
       await database.inRolledBackTransaction(async (session) => {
         const wallet = await session.insertWallet();
+
         await session.insertTransaction(wallet.id, {
           idempotency_key: 'provider-a:transaction-123',
         });
@@ -300,6 +302,7 @@ describe('wager_transactions table', () => {
     it('accepts the same idempotency key for another provider', async () => {
       await database.inRolledBackTransaction(async (session) => {
         const wallet = await session.insertWallet();
+
         await session.insertTransaction(wallet.id, {
           idempotency_key: 'shared-key',
         });
@@ -314,6 +317,7 @@ describe('wager_transactions table', () => {
     it('refuses the same external transaction id twice for the same provider', async () => {
       await database.inRolledBackTransaction(async (session) => {
         const wallet = await session.insertWallet();
+
         await session.insertTransaction(wallet.id, {
           external_transaction_id: 'transaction-123',
         });
@@ -331,6 +335,7 @@ describe('wager_transactions table', () => {
     it('accepts the same external transaction id for another provider', async () => {
       await database.inRolledBackTransaction(async (session) => {
         const wallet = await session.insertWallet();
+
         await session.insertTransaction(wallet.id, {
           external_transaction_id: 'transaction-123',
         });
@@ -443,6 +448,7 @@ describe('wager_transactions table', () => {
         await database.inRolledBackTransaction(async (session) => {
           const wallet = await session.openWallet('100.00');
           const betId = await processedBet(session, wallet);
+
           await session.moveBalance(wallet, {
             kind: firstKind,
             direction: 'CREDIT',
@@ -474,6 +480,7 @@ describe('wager_transactions table', () => {
       await database.inRolledBackTransaction(async (session) => {
         const wallet = await session.openWallet('100.00');
         const betId = await processedBet(session, wallet);
+
         await session.moveBalance(wallet, {
           kind: 'REFUND',
           direction: 'CREDIT',
@@ -658,6 +665,7 @@ describe('wager_transactions table', () => {
     it('refuses a processed bet without its ledger entry', async () => {
       await database.inRolledBackTransaction(async (session) => {
         const wallet = await session.insertWallet();
+
         await session.insertTransaction(wallet.id, processedFields);
 
         const error = await databaseError(session.checkDeferredConstraints());
@@ -669,6 +677,7 @@ describe('wager_transactions table', () => {
     it('accepts a processed loss without a ledger entry', async () => {
       await database.inRolledBackTransaction(async (session) => {
         const wallet = await session.insertWallet();
+
         await session.insertTransaction(wallet.id, {
           kind: 'LOSS',
           ...processedFields,

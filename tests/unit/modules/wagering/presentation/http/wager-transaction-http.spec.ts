@@ -1,18 +1,16 @@
-import { describe, expect, it } from 'bun:test';
 import { HttpStatus } from '@nestjs/common';
+import { describe, expect, it } from 'bun:test';
 import { Money } from '../../../../../../src/core/domain/money/money.js';
 import { InvalidRequestError } from '../../../../../../src/core/presentation/http/validation/invalid-request.error.js';
 import { RejectionCode } from '../../../../../../src/modules/wagering/domain/failure-code.js';
-import { WagerTransaction } from '../../../../../../src/modules/wagering/domain/wager-transaction.js';
 import { WagerTransactionKind } from '../../../../../../src/modules/wagering/domain/wager-transaction-kind.js';
-import { wagerTransactionKindPolicies } from '../../../../../../src/modules/wagering/domain/wager-transaction-kind-policy.js';
 import { WagerTransactionStatus } from '../../../../../../src/modules/wagering/domain/wager-transaction-status.js';
+import { WagerTransaction } from '../../../../../../src/modules/wagering/domain/wager-transaction.js';
 import {
   idempotencyKeyOf,
   maximumTextLength,
   openWalletBodySchema,
   providerTransactionParametersSchema,
-  submittableKinds,
   submitWagerTransactionBodySchema,
   transactionParametersSchema,
 } from '../../../../../../src/modules/wagering/presentation/http/wager-transaction.requests.js';
@@ -43,6 +41,7 @@ function idempotencyFailure(value: string | string[] | undefined) {
   } catch (error) {
     return error as InvalidRequestError;
   }
+
   throw new Error('Expected the key to be refused');
 }
 
@@ -63,15 +62,15 @@ describe('submit wager transaction body', () => {
     ).toBe('transaction-100');
   });
 
-  it('accepts exactly the kinds a provider can submit', () => {
-    const kinds: readonly string[] = submittableKinds;
-
-    expect([...kinds].sort()).toEqual(
-      Object.values(WagerTransactionKind)
-        .filter((kind) => wagerTransactionKindPolicies[kind].submittable)
-        .sort(),
-    );
-  });
+  it.each(['BET', 'WIN', 'LOSS', 'REFUND', 'ROLLBACK'])(
+    'accepts the kind %s',
+    (kind) => {
+      expect(
+        submitWagerTransactionBodySchema.safeParse({ ...validBody, kind })
+          .success,
+      ).toBe(true);
+    },
+  );
 
   it.each([
     ['an opening', { kind: 'OPENING' }],
@@ -103,6 +102,7 @@ describe('submit wager transaction body', () => {
     'money',
   ])('requires the %s', (field) => {
     const body: Record<string, unknown> = { ...validBody };
+
     delete body[field];
 
     expect(submitWagerTransactionBodySchema.safeParse(body).success).toBe(
@@ -311,6 +311,7 @@ describe('wager transaction responses', () => {
       referenceExternalTransactionId: 'bet-1',
       createdAt: new Date('2026-11-28T10:00:00.000Z'),
     });
+
     transaction.markProcessed({
       referenceTransactionId: 'transaction-0',
       observedBalance: brl('110'),

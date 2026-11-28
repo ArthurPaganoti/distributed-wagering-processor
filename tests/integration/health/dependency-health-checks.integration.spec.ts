@@ -1,7 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { MikroORM } from '@mikro-orm/postgresql';
-import { DatabaseConfiguration } from '../../../infrastructure/configuration/database/database-configuration.js';
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { AwsConfiguration } from '../../../infrastructure/configuration/aws/aws-configuration.js';
+import { DatabaseConfiguration } from '../../../infrastructure/configuration/database/database-configuration.js';
 import { DatabaseHealthCheck } from '../../../infrastructure/database/database-health-check.js';
 import { createMikroOrmOptions } from '../../../infrastructure/database/mikro-orm.options.js';
 import { createQueueClient } from '../../../infrastructure/messaging/create-queue-client.js';

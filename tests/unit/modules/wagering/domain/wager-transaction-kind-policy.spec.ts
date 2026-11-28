@@ -2,6 +2,8 @@ import { describe, expect, it } from 'bun:test';
 import {
   LedgerEffect,
   ReferenceRequirement,
+  reversalKinds,
+  submittableKinds,
   wagerTransactionKindPolicies,
 } from '../../../../../src/modules/wagering/domain/wager-transaction-kind-policy.js';
 
@@ -91,5 +93,21 @@ describe('wagerTransactionKindPolicies', () => {
       reversal: true,
       allowsZeroAmount: false,
     });
+  });
+});
+
+describe('kinds derived from the policies', () => {
+  it('lists the kinds a provider can submit', () => {
+    expect(submittableKinds).toEqual([
+      'BET',
+      'WIN',
+      'LOSS',
+      'REFUND',
+      'ROLLBACK',
+    ]);
+  });
+
+  it('lists the kinds that reverse another transaction', () => {
+    expect(reversalKinds).toEqual(['REFUND', 'ROLLBACK']);
   });
 });

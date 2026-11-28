@@ -18,7 +18,9 @@ export function loadConfiguration(
   const database = DatabaseConfiguration.parse(environment);
   const aws = AwsConfiguration.parse(environment);
 
-  if (application.success && database.success && aws.success) {
+  const isValid = application.success && database.success && aws.success;
+
+  if (isValid) {
     return {
       application: application.data,
       database: database.data,

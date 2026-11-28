@@ -1,8 +1,10 @@
+import { copyDate } from '../../../core/domain/dates/copy-date.js';
 import { CurrencyMismatchError } from '../../../core/domain/money/errors/currency-mismatch.error.js';
 import type { Money } from '../../../core/domain/money/money.js';
 import { InvalidLedgerEntryError } from './errors/invalid-ledger-entry.error.js';
 import { NonPositiveAmountError } from './errors/non-positive-amount.error.js';
 import { LedgerDirection } from './ledger-direction.js';
+import { isValidWalletVersion } from './wallet-version.js';
 
 export interface LedgerEntryState {
   readonly id: string;
@@ -35,7 +37,9 @@ export class WalletLedgerEntry {
 
   static create(props: CreateLedgerEntryProps): WalletLedgerEntry {
     const entry = WalletLedgerEntry.rehydrate(props);
+
     entry.assertValid();
+
     return entry;
   }
 
@@ -49,7 +53,7 @@ export class WalletLedgerEntry {
       state.balanceBefore,
       state.balanceAfter,
       state.walletVersion,
-      new Date(state.createdAt.getTime()),
+      copyDate(state.createdAt),
     );
   }
 
@@ -57,6 +61,7 @@ export class WalletLedgerEntry {
     if (!this.hasSingleCurrency()) {
       return false;
     }
+
     return this.expectedBalanceAfter().equals(this.balanceAfter);
   }
 
@@ -64,20 +69,24 @@ export class WalletLedgerEntry {
     if (!this.money.isPositive()) {
       throw new NonPositiveAmountError(this.money);
     }
+
     this.assertSingleCurrency();
-    if (!this.isBalanced()) {
+
+    if (!this.expectedBalanceAfter().equals(this.balanceAfter)) {
       throw new InvalidLedgerEntryError(
         this.id,
         `${this.balanceBefore.toString()} ${this.direction} ${this.money.toString()} does not result in ${this.balanceAfter.toString()}`,
       );
     }
+
     if (this.balanceAfter.isNegative()) {
       throw new InvalidLedgerEntryError(
         this.id,
         `the balance after the entry cannot be negative, but it is ${this.balanceAfter.toString()}`,
       );
     }
-    if (!Number.isSafeInteger(this.walletVersion) || this.walletVersion < 1) {
+
+    if (!isValidWalletVersion(this.walletVersion)) {
       throw new InvalidLedgerEntryError(
         this.id,
         `the wallet version must be a positive integer, but it is ${String(this.walletVersion)}`,
@@ -86,18 +95,21 @@ export class WalletLedgerEntry {
   }
 
   private assertSingleCurrency(): void {
-    for (const balance of [this.balanceBefore, this.balanceAfter]) {
-      if (balance.currency !== this.money.currency) {
-        throw new CurrencyMismatchError(this.money.currency, balance.currency);
-      }
+    const otherCurrency = this.currencyOtherThanTheMoney();
+
+    if (otherCurrency !== undefined) {
+      throw new CurrencyMismatchError(this.money.currency, otherCurrency);
     }
   }
 
   private hasSingleCurrency(): boolean {
-    return (
-      this.balanceBefore.currency === this.money.currency &&
-      this.balanceAfter.currency === this.money.currency
-    );
+    return this.currencyOtherThanTheMoney() === undefined;
+  }
+
+  private currencyOtherThanTheMoney(): string | undefined {
+    return [this.balanceBefore, this.balanceAfter].find(
+      (balance) => balance.currency !== this.money.currency,
+    )?.currency;
   }
 
   private expectedBalanceAfter(): Money {

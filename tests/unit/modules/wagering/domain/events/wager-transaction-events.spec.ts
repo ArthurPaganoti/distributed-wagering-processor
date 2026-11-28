@@ -11,13 +11,13 @@ import {
   RejectionCode,
 } from '../../../../../../src/modules/wagering/domain/failure-code.js';
 import {
-  type CreateWagerTransactionProps,
-  WagerTransaction,
-} from '../../../../../../src/modules/wagering/domain/wager-transaction.js';
-import {
   WagerTransactionStatus,
   type WagerTransactionStatus as Status,
 } from '../../../../../../src/modules/wagering/domain/wager-transaction-status.js';
+import {
+  type CreateWagerTransactionProps,
+  WagerTransaction,
+} from '../../../../../../src/modules/wagering/domain/wager-transaction.js';
 
 function brl(amount: string): Money {
   return Money.from({ amount, currency: 'BRL' });
@@ -110,6 +110,7 @@ function captureError(action: () => unknown): unknown {
   } catch (error) {
     return error;
   }
+
   throw new Error('Expected the action to throw');
 }
 
@@ -123,6 +124,7 @@ const nonProcessedStatuses: readonly Status[] = [
 describe('WagerTransactionProcessed', () => {
   it('describes a processed transaction with the balance observed at that moment', () => {
     const transaction = createTransaction();
+
     transaction.markProcessed({
       referenceTransactionId: undefined,
       observedBalance: brl('75.00'),
@@ -146,6 +148,7 @@ describe('WagerTransactionProcessed', () => {
 
   it('describes a processed loss, which does not move the balance', () => {
     const loss = createTransaction({ kind: 'LOSS' });
+
     loss.markProcessed({
       referenceTransactionId: undefined,
       observedBalance: brl('100.00'),
@@ -160,6 +163,7 @@ describe('WagerTransactionProcessed', () => {
 
   it('carries both the external and the internal id of the reference', () => {
     const refund = createRefund();
+
     refund.markProcessed({
       referenceTransactionId: 'transaction-bet',
       observedBalance: brl('100.00'),
@@ -210,6 +214,7 @@ describe('WagerTransactionProcessed', () => {
 describe('WagerTransactionRejected', () => {
   it('describes a rejection with its code and the balance observed at that moment', () => {
     const transaction = createTransaction();
+
     transaction.reject(RejectionCode.InsufficientFunds, brl('20.00'));
 
     const event = WagerTransactionRejected.from(transaction, context);
@@ -226,6 +231,7 @@ describe('WagerTransactionRejected', () => {
 
   it('describes a rejection without a balance when there is none', () => {
     const refund = createRefund();
+
     refund.markPendingReference();
     refund.reject(RejectionCode.ReferenceNotFound);
 
@@ -279,6 +285,7 @@ describe('WagerTransactionRejected', () => {
 describe('WagerTransactionPendingReference', () => {
   it('describes a transaction waiting for its reference', () => {
     const refund = createRefund();
+
     refund.markPendingReference();
 
     const event = WagerTransactionPendingReference.from(refund, context);
@@ -314,6 +321,7 @@ describe('WagerTransactionPendingReference', () => {
 describe('wager transaction events', () => {
   it('serialize to stable json without money instances', () => {
     const transaction = createTransaction();
+
     transaction.markProcessed({
       referenceTransactionId: undefined,
       observedBalance: brl('75.00'),

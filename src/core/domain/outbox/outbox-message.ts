@@ -1,4 +1,9 @@
+import { copyDate, copyOptionalDate } from '../dates/copy-date.js';
 import type { IntegrationEvent } from '../events/integration-event.js';
+import {
+  type ExponentialBackoff,
+  exponentialBackoffDelay,
+} from '../retry/exponential-backoff.js';
 import { OutboxMessageAlreadyPublishedError } from './errors/outbox-message-already-published.error.js';
 
 export interface OutboxMessageState {
@@ -12,14 +17,10 @@ export interface OutboxMessageState {
   readonly publishedAt: Date | undefined;
 }
 
-export const outboxRetryPolicy = {
-  initialDelayInMilliseconds: 1_000,
-  maximumDelayInMilliseconds: 300_000,
-} as const;
-
-function copyDate(date: Date | undefined): Date | undefined {
-  return date === undefined ? undefined : new Date(date.getTime());
-}
+export const outboxRetryBackoff: ExponentialBackoff = {
+  initialDelay: 1_000,
+  maximumDelay: 300_000,
+};
 
 export class OutboxMessage {
   private constructor(
@@ -38,12 +39,13 @@ export class OutboxMessage {
       string,
       unknown
     >;
+
     return new OutboxMessage(
       event.eventId,
       event.aggregateId,
       event.eventType,
       payload,
-      new Date(event.occurredAt.getTime()),
+      copyDate(event.occurredAt),
       0,
       undefined,
       undefined,
@@ -56,10 +58,10 @@ export class OutboxMessage {
       state.aggregateId,
       state.eventType,
       state.payload,
-      new Date(state.occurredAt.getTime()),
+      copyDate(state.occurredAt),
       state.attempts,
-      copyDate(state.nextAttemptAt),
-      copyDate(state.publishedAt),
+      copyOptionalDate(state.nextAttemptAt),
+      copyOptionalDate(state.publishedAt),
     );
   }
 
@@ -68,11 +70,11 @@ export class OutboxMessage {
   }
 
   get nextAttemptAt(): Date | undefined {
-    return copyDate(this.scheduledAttemptAt);
+    return copyOptionalDate(this.scheduledAttemptAt);
   }
 
   get publishedAt(): Date | undefined {
-    return copyDate(this.recordedPublishedAt);
+    return copyOptionalDate(this.recordedPublishedAt);
   }
 
   isPending(): boolean {
@@ -80,27 +82,30 @@ export class OutboxMessage {
   }
 
   isDue(now: Date): boolean {
-    return (
-      this.isPending() &&
-      (this.scheduledAttemptAt === undefined ||
-        this.scheduledAttemptAt.getTime() <= now.getTime())
-    );
+    const isScheduleReached =
+      this.scheduledAttemptAt === undefined ||
+      this.scheduledAttemptAt.getTime() <= now.getTime();
+
+    return this.isPending() && isScheduleReached;
   }
 
   markPublished(at: Date): void {
     this.assertPending();
-    this.recordedPublishedAt = new Date(at.getTime());
+
+    this.recordedPublishedAt = copyDate(at);
   }
 
   scheduleRetry(now: Date): void {
     this.assertPending();
+
     this.currentAttempts += 1;
-    const delay = Math.min(
-      outboxRetryPolicy.initialDelayInMilliseconds *
-        2 ** (this.currentAttempts - 1),
-      outboxRetryPolicy.maximumDelayInMilliseconds,
+
+    const delayMilliseconds = exponentialBackoffDelay(
+      outboxRetryBackoff,
+      this.currentAttempts,
     );
-    this.scheduledAttemptAt = new Date(now.getTime() + delay);
+
+    this.scheduledAttemptAt = new Date(now.getTime() + delayMilliseconds);
   }
 
   private assertPending(): void {

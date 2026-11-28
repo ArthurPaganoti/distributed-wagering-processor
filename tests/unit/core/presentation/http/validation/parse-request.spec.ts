@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import { z } from 'zod';
+import { ApplicationError } from '../../../../../../src/core/errors/application.error.js';
+import { openApiSchemaOf } from '../../../../../../src/core/presentation/http/openapi/openapi-schema-of.js';
 import { InvalidRequestError } from '../../../../../../src/core/presentation/http/validation/invalid-request.error.js';
 import {
-  openApiSchemaOf,
+  invalidFieldsOf,
   parseRequest,
 } from '../../../../../../src/core/presentation/http/validation/parse-request.js';
-import { ApplicationError } from '../../../../../../src/core/errors/application.error.js';
 
 const schema = z.strictObject({
   name: z.string().min(1),
@@ -18,6 +19,7 @@ function failureOf(value: unknown): InvalidRequestError {
   } catch (error) {
     return error as InvalidRequestError;
   }
+
   throw new Error('Expected the request to be refused');
 }
 
@@ -44,6 +46,7 @@ describe('parseRequest', () => {
       'nested.size',
       '',
     ]);
+
     for (const detail of error.details) {
       expect(detail.message.length).toBeGreaterThan(0);
     }
@@ -53,6 +56,19 @@ describe('parseRequest', () => {
     expect(() => parseRequest(schema, undefined, 'query')).toThrow(
       InvalidRequestError,
     );
+  });
+});
+
+describe('invalidFieldsOf', () => {
+  it('describes each issue with the path of the field and the message', () => {
+    const result = schema.safeParse({ name: '', nested: { size: 'big' } });
+
+    expect(result.success).toBe(false);
+    expect(
+      result.success
+        ? []
+        : invalidFieldsOf(result.error).map((field) => field.field),
+    ).toEqual(['name', 'nested.size']);
   });
 });
 

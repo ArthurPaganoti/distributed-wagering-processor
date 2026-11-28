@@ -1,8 +1,10 @@
 import type { LoggerService } from '@nestjs/common';
 import type { ProviderIdentityPort } from '../../src/core/application/ports/provider-identity.port.js';
 import type { ApplicationConfiguration } from '../configuration/application/application-configuration.js';
-import { AuthenticationDisabledInProductionError } from './errors/authentication-disabled-in-production.error.js';
 import { DisabledProviderIdentityAdapter } from './disabled-provider-identity.adapter.js';
+import { AuthenticationDisabledInProductionError } from './errors/authentication-disabled-in-production.error.js';
+
+export const authenticationLogContext = 'Authentication';
 
 export function createProviderIdentityAdapter(
   configuration: ApplicationConfiguration,
@@ -14,7 +16,8 @@ export function createProviderIdentityAdapter(
 
   logger.warn(
     'Authentication is disabled: every request is treated as a trusted caller',
-    'Authentication',
+    authenticationLogContext,
   );
+
   return new DisabledProviderIdentityAdapter();
 }

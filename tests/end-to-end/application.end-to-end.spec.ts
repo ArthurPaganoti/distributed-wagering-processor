@@ -1,3 +1,6 @@
+import { MikroORM } from '@mikro-orm/postgresql';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import {
   afterEach,
   beforeAll,
@@ -6,9 +9,6 @@ import {
   expect,
   it,
 } from 'bun:test';
-import { Test } from '@nestjs/testing';
-import type { INestApplication } from '@nestjs/common';
-import { MikroORM } from '@mikro-orm/postgresql';
 import request from 'supertest';
 import { RootModule } from '../../src/root.module.js';
 import { createTestObjectRelationalMapper } from '../support/test-database.js';
@@ -19,11 +19,13 @@ describe('Application', () => {
 
   beforeAll(async () => {
     const objectRelationalMapper = await createTestObjectRelationalMapper();
+
     await objectRelationalMapper.close(true);
   });
 
   beforeEach(async () => {
     applyTestEnvironment();
+
     const testingModule = await Test.createTestingModule({
       imports: [RootModule],
     }).compile();
@@ -62,6 +64,7 @@ describe('Application', () => {
       .createNestApplication()
       .init();
     const objectRelationalMapper = stoppingApplication.get(MikroORM);
+
     await objectRelationalMapper.em.getConnection().execute('SELECT 1');
 
     await stoppingApplication.close();

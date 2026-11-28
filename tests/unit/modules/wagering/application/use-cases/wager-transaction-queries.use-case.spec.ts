@@ -65,7 +65,9 @@ describe('GetWagerTransactionUseCase', () => {
     const error = await rejectionOf(find('missing'));
 
     expect(error).toBeInstanceOf(WagerTransactionNotFoundError);
-    expect((error as WagerTransactionNotFoundError).lookup).toBe('missing');
+    expect(
+      (error as WagerTransactionNotFoundError).transactionDescription,
+    ).toBe('missing');
   });
 });
 
@@ -103,8 +105,8 @@ describe('FindProviderWagerTransactionUseCase', () => {
     const error = await rejectionOf(find('provider-b', 'external-1'));
 
     expect(error).toBeInstanceOf(WagerTransactionNotFoundError);
-    expect((error as WagerTransactionNotFoundError).lookup).toBe(
-      'external-1 of provider provider-b',
-    );
+    expect(
+      (error as WagerTransactionNotFoundError).transactionDescription,
+    ).toBe('external-1 of provider provider-b');
   });
 });

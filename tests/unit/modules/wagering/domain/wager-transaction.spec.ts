@@ -13,13 +13,6 @@ import {
 } from '../../../../../src/modules/wagering/domain/failure-code.js';
 import { ReferenceOutcome } from '../../../../../src/modules/wagering/domain/reference-evaluation.js';
 import {
-  type CreateWagerTransactionProps,
-  describeOpeningPayload,
-  internalProviderId,
-  WagerTransaction,
-  type WagerTransactionState,
-} from '../../../../../src/modules/wagering/domain/wager-transaction.js';
-import {
   WagerTransactionKind,
   type WagerTransactionKind as Kind,
 } from '../../../../../src/modules/wagering/domain/wager-transaction-kind.js';
@@ -27,6 +20,13 @@ import {
   WagerTransactionStatus,
   type WagerTransactionStatus as Status,
 } from '../../../../../src/modules/wagering/domain/wager-transaction-status.js';
+import {
+  type CreateWagerTransactionProps,
+  describeOpeningPayload,
+  internalProviderId,
+  WagerTransaction,
+  type WagerTransactionState,
+} from '../../../../../src/modules/wagering/domain/wager-transaction.js';
 import { LedgerDirection } from '../../../../../src/modules/wallet/domain/ledger-direction.js';
 
 function brl(amount: string): Money {
@@ -51,6 +51,7 @@ function transactionProps(
   overrides: Partial<CreateWagerTransactionProps> = {},
 ): CreateWagerTransactionProps {
   const kind = overrides.kind ?? WagerTransactionKind.Bet;
+
   return {
     id: `transaction-${kind.toLowerCase()}`,
     providerId: 'provider-a',
@@ -82,6 +83,7 @@ function transactionInStatus(
   overrides: Partial<CreateWagerTransactionProps> = {},
 ): WagerTransaction {
   const props = transactionProps(overrides);
+
   return WagerTransaction.rehydrate({
     ...props,
     id: `stored-${props.id}`,
@@ -116,6 +118,7 @@ function captureError(action: () => unknown): unknown {
   } catch (error) {
     return error;
   }
+
   throw new Error('Expected the action to throw');
 }
 
@@ -431,6 +434,7 @@ describe('WagerTransaction', () => {
 
     it('processes a transaction that was waiting for its reference', () => {
       const transaction = createTransaction({ kind: 'REFUND' });
+
       transaction.markPendingReference();
 
       transaction.markProcessed(processedOutcome('transaction-bet'));
@@ -514,6 +518,7 @@ describe('WagerTransaction', () => {
 
     it('refuses to wait twice', () => {
       const transaction = createTransaction({ kind: 'REFUND' });
+
       transaction.markPendingReference();
 
       expect(() => transaction.markPendingReference()).toThrow(
@@ -536,6 +541,7 @@ describe('WagerTransaction', () => {
 
     it('rejects without an observed balance when there is none', () => {
       const transaction = createTransaction({ kind: 'REFUND' });
+
       transaction.markPendingReference();
 
       transaction.reject(RejectionCode.ReferenceNotFound);
@@ -558,6 +564,7 @@ describe('WagerTransaction', () => {
 
     it('fails a transaction that was waiting for its reference', () => {
       const transaction = createTransaction({ kind: 'REFUND' });
+
       transaction.markPendingReference();
 
       transaction.fail(InfrastructureFailureCode.ProcessingFailed);
@@ -615,6 +622,7 @@ describe('WagerTransaction', () => {
 
     it('keeps the failure code and the observed balance when a terminal change is refused', () => {
       const transaction = createTransaction();
+
       transaction.reject(RejectionCode.InsufficientFunds, brl('20.00'));
 
       expect(() =>

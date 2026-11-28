@@ -1,3 +1,5 @@
+import { copyDate } from '../dates/copy-date.js';
+
 export interface EventContext {
   readonly eventId: string;
   readonly correlationId: string;
@@ -37,22 +39,25 @@ export abstract class IntegrationEvent<T> {
     this.aggregateId = props.aggregateId;
     this.correlationId = props.correlationId;
     this.causationId = props.causationId;
-    this.occurredAt = new Date(props.occurredAt.getTime());
+    this.occurredAt = copyDate(props.occurredAt);
     this.data = props.data;
   }
 
   toJSON(): IntegrationEventEnvelope<T> {
-    return {
+    const envelope: IntegrationEventEnvelope<T> = {
       eventId: this.eventId,
       eventType: this.eventType,
       aggregateId: this.aggregateId,
       correlationId: this.correlationId,
-      ...(this.causationId === undefined
-        ? {}
-        : { causationId: this.causationId }),
       occurredAt: this.occurredAt.toISOString(),
       version: this.version,
-      data: this.data,
+      data: structuredClone(this.data),
     };
+
+    if (this.causationId !== undefined) {
+      return { ...envelope, causationId: this.causationId };
+    }
+
+    return envelope;
   }
 }

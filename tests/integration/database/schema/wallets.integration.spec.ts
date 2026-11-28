@@ -167,6 +167,7 @@ describe('wallets table', () => {
   it('refuses a balance change without the matching ledger entry', async () => {
     await database.inRolledBackTransaction(async (session) => {
       const wallet = await session.openWallet('100.00');
+
       await session.execute(
         "UPDATE wallets SET balance = '1000.00', version = 2 WHERE id = $1",
         [wallet.id],

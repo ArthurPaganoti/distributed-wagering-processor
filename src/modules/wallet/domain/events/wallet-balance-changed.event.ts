@@ -5,8 +5,8 @@ import {
 } from '../../../../core/domain/events/integration-event.js';
 import type { MoneyProps } from '../../../../core/domain/money/money.js';
 import type { LedgerDirection } from '../ledger-direction.js';
-import type { Wallet } from '../wallet.js';
 import type { WalletLedgerEntry } from '../wallet-ledger-entry.js';
+import type { Wallet } from '../wallet.js';
 
 export interface WalletBalanceChangedData {
   readonly walletId: string;
@@ -35,12 +35,14 @@ export class WalletBalanceChanged extends IntegrationEvent<WalletBalanceChangedD
         `the ledger entry ${entry.id} belongs to wallet ${entry.walletId}, not to wallet ${wallet.id}`,
       );
     }
+
     if (entry.walletVersion !== wallet.version) {
       throw new InvalidEventSourceError(
         eventType,
         `the ledger entry ${entry.id} is version ${String(entry.walletVersion)}, but wallet ${wallet.id} is at version ${String(wallet.version)}`,
       );
     }
+
     return new WalletBalanceChanged({
       ...context,
       aggregateId: wallet.id,

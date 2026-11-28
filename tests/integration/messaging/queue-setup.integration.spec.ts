@@ -1,4 +1,3 @@
-import { afterAll, describe, expect, it } from 'bun:test';
 import {
   DeleteMessageCommand,
   GetQueueAttributesCommand,
@@ -7,6 +6,7 @@ import {
   SendMessageCommand,
   SQSClient,
 } from '@aws-sdk/client-sqs';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { testEnvironment } from '../../support/test-environment.js';
 
 const queueClient = new SQSClient({
@@ -27,6 +27,7 @@ async function queueUrl(queueName: string): Promise<string> {
   const response = await queueClient.send(
     new GetQueueUrlCommand({ QueueName: queueName }),
   );
+
   return response.QueueUrl ?? '';
 }
 
@@ -39,6 +40,7 @@ async function queueAttributes(
       AttributeNames: ['All'],
     }),
   );
+
   return response.Attributes ?? {};
 }
 
@@ -58,6 +60,7 @@ async function receiveMessageWithBody(
   const message = (response.Messages ?? []).find(
     (receivedMessage) => receivedMessage.Body === body,
   );
+
   return message?.ReceiptHandle
     ? { receiptHandle: message.ReceiptHandle }
     : undefined;
@@ -122,6 +125,7 @@ describe('Queue setup', () => {
   it('delivers a message only once when it is sent twice with the same deduplication id', async () => {
     const body = uniqueText('deduplication');
     const deduplicationId = uniqueText('deduplication-id');
+
     for (const attempt of [1, 2]) {
       await queueClient.send(
         new SendMessageCommand({
@@ -146,6 +150,7 @@ describe('Queue setup', () => {
 
     expect(firstDelivery).toBeDefined();
     expect(secondDelivery).toBeUndefined();
+
     if (firstDelivery) {
       await deleteMessage(wageringEventsQueue, firstDelivery.receiptHandle);
     }
@@ -153,6 +158,7 @@ describe('Queue setup', () => {
 
   it('moves a message to the dead letter queue once it exceeds the maximum receive count', async () => {
     const body = uniqueText('dead-letter');
+
     await queueClient.send(
       new SendMessageCommand({
         QueueUrl: await queueUrl(wagerTransactionsQueue),
@@ -168,8 +174,10 @@ describe('Queue setup', () => {
         body,
         0,
       );
+
       expect(delivery, `receive attempt ${receiveAttempt}`).toBeDefined();
     }
+
     const deliveryAfterLimit = await receiveMessageWithBody(
       wagerTransactionsQueue,
       body,
@@ -183,6 +191,7 @@ describe('Queue setup', () => {
 
     expect(deliveryAfterLimit).toBeUndefined();
     expect(deadLetterDelivery).toBeDefined();
+
     if (deadLetterDelivery) {
       await deleteMessage(deadLetterQueue, deadLetterDelivery.receiptHandle);
     }
@@ -198,6 +207,7 @@ describe('Queue setup', () => {
     const exitCode = await setupProcess.exited;
 
     const attributesAfter = await queueAttributes(wagerTransactionsQueue);
+
     expect(exitCode).toBe(0);
     expect(attributesAfter.RedrivePolicy).toBe(
       attributesBefore.RedrivePolicy ?? '',
@@ -221,6 +231,7 @@ describe('Queue setup', () => {
         ],
         { stdout: 'ignore', stderr: 'pipe' },
       );
+
       return setupProcess.exited;
     };
 

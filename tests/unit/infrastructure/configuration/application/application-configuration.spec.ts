@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { InvalidConfigurationError } from '../../../../../infrastructure/configuration/errors/invalid-configuration.error.js';
 import { ApplicationConfiguration } from '../../../../../infrastructure/configuration/application/application-configuration.js';
+import { InvalidConfigurationError } from '../../../../../infrastructure/configuration/errors/invalid-configuration.error.js';
 
 const validEnvironment: Readonly<Record<string, string>> = {
   NODE_ENV: 'development',
@@ -19,6 +19,7 @@ function problemsOf(
   environment: Readonly<Record<string, string | undefined>>,
 ): readonly string[] {
   const result = ApplicationConfiguration.parse(environment);
+
   return result.success ? [] : result.problems;
 }
 
@@ -28,6 +29,7 @@ describe('ApplicationConfiguration', () => {
       const result = ApplicationConfiguration.parse(validEnvironment);
 
       expect(result.success).toBe(true);
+
       if (result.success) {
         expect(result.data.nodeEnvironment).toBe('development');
         expect(result.data.logLevel).toBe('info');
@@ -40,6 +42,7 @@ describe('ApplicationConfiguration', () => {
       const result = ApplicationConfiguration.parse({ AUTH_MODE: 'disabled' });
 
       expect(result.success).toBe(true);
+
       if (result.success) {
         expect(result.data.nodeEnvironment).toBe('development');
         expect(result.data.http.port).toBe(3000);

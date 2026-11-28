@@ -1,5 +1,9 @@
 import { GetQueueUrlCommand, type SQSClient } from '@aws-sdk/client-sqs';
 import {
+  healthyReport,
+  unhealthyReport,
+} from '../../src/modules/health/application/dependency-health-reports.js';
+import {
   DependencyHealthCheckPort,
   type DependencyHealthReport,
 } from '../../src/modules/health/application/ports/dependency-health-check.port.js';
@@ -15,23 +19,35 @@ export class QueueHealthCheck extends DependencyHealthCheckPort {
   }
 
   async check(): Promise<DependencyHealthReport> {
-    const results = await Promise.allSettled(
-      this.queueNames.map((queueName) =>
-        this.queueClient.send(new GetQueueUrlCommand({ QueueName: queueName })),
-      ),
+    const reachability = await Promise.all(
+      this.queueNames.map(async (queueName) => ({
+        queueName,
+        isReachable: await this.isReachable(queueName),
+      })),
     );
-    const unreachableQueues = this.queueNames.filter(
-      (_queueName, index) => results[index]?.status === 'rejected',
-    );
+    const unreachableQueues = reachability
+      .filter((queue) => !queue.isReachable)
+      .map((queue) => queue.queueName);
 
     if (unreachableQueues.length > 0) {
-      return {
-        dependency: this.dependency,
-        healthy: false,
-        details: `Unreachable queues: ${unreachableQueues.join(', ')}`,
-      };
+      return unhealthyReport(
+        this.dependency,
+        `Unreachable queues: ${unreachableQueues.join(', ')}`,
+      );
     }
 
-    return { dependency: this.dependency, healthy: true, details: undefined };
+    return healthyReport(this.dependency);
+  }
+
+  private async isReachable(queueName: string): Promise<boolean> {
+    try {
+      await this.queueClient.send(
+        new GetQueueUrlCommand({ QueueName: queueName }),
+      );
+
+      return true;
+    } catch {
+      return false;
+    }
   }
 }

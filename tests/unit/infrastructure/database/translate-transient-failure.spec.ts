@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'bun:test';
 import {
   ConnectionException,
   DeadlockException,
@@ -6,11 +5,12 @@ import {
   LockWaitTimeoutException,
   UniqueConstraintViolationException,
 } from '@mikro-orm/postgresql';
-import { TemporarilyUnavailableError } from '../../../../src/core/application/errors/temporarily-unavailable.error.js';
+import { describe, expect, it } from 'bun:test';
 import {
   isTransientDatabaseFailure,
   translateTransientFailure,
 } from '../../../../infrastructure/database/translate-transient-failure.js';
+import { TemporarilyUnavailableError } from '../../../../src/core/application/errors/temporarily-unavailable.error.js';
 import { rejectionOf } from '../../../support/rejection.js';
 
 function withCode(code: unknown): Error {

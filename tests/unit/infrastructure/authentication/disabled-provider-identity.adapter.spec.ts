@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'bun:test';
-import { authorizationScopes } from '../../../../src/core/application/ports/provider-identity.port.js';
 import {
   DisabledProviderIdentityAdapter,
   trustedCallerSubject,
 } from '../../../../infrastructure/authentication/disabled-provider-identity.adapter.js';
+import { authorizationScopes } from '../../../../src/core/application/ports/provider-identity.port.js';
 
 describe('DisabledProviderIdentityAdapter', () => {
   const adapter = new DisabledProviderIdentityAdapter();

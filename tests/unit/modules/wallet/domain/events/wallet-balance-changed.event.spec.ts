@@ -3,8 +3,8 @@ import { InvalidEventSourceError } from '../../../../../../src/core/domain/event
 import type { EventContext } from '../../../../../../src/core/domain/events/integration-event.js';
 import { Money } from '../../../../../../src/core/domain/money/money.js';
 import { WalletBalanceChanged } from '../../../../../../src/modules/wallet/domain/events/wallet-balance-changed.event.js';
-import { Wallet } from '../../../../../../src/modules/wallet/domain/wallet.js';
 import type { WalletLedgerEntry } from '../../../../../../src/modules/wallet/domain/wallet-ledger-entry.js';
+import { Wallet } from '../../../../../../src/modules/wallet/domain/wallet.js';
 
 function brl(amount: string): Money {
   return Money.from({ amount, currency: 'BRL' });
@@ -46,6 +46,7 @@ function captureError(action: () => unknown): unknown {
   } catch (error) {
     return error;
   }
+
   throw new Error('Expected the action to throw');
 }
 
@@ -142,6 +143,7 @@ describe('WalletBalanceChanged', () => {
   it('refuses a ledger entry that is not the latest change of the wallet', () => {
     const wallet = openWallet();
     const olderEntry = debit(wallet, 1);
+
     debit(wallet, 2);
 
     const error = captureError(() =>

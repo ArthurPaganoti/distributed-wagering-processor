@@ -16,5 +16,5 @@ export const moneySchema = z
   .meta({ description: 'Valor em dinheiro' });
 
 export function moneyFromRequest(money: MoneyProps): Money {
-  return Money.from({ amount: money.amount, currency: money.currency });
+  return Money.from(money);
 }

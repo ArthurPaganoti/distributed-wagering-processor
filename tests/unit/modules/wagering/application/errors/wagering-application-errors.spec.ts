@@ -47,7 +47,7 @@ describe('WagerTransactionNotFoundError', () => {
     expect(error).toBeInstanceOf(ApplicationError);
     expect(error.name).toBe('WagerTransactionNotFoundError');
     expect(error.code).toBe('TRANSACTION_NOT_FOUND');
-    expect(error.lookup).toBe('transaction-1');
+    expect(error.transactionDescription).toBe('transaction-1');
     expect(error.message).toBe(
       'The wager transaction transaction-1 does not exist',
     );

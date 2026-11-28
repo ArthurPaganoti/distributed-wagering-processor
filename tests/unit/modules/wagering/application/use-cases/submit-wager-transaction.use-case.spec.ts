@@ -66,8 +66,10 @@ function nothingStored(): void {
 beforeEach(() => {
   store = new InMemoryWageringStore();
   unitOfWork = new InMemoryWageringUnitOfWork(store);
+
   const clock = new FixedClock(submittedAt);
   const identifiers = new SequentialIdentifierGenerator('generated');
+
   useCase = new SubmitWagerTransactionUseCase(
     unitOfWork,
     new WagerTransactionProcessor(clock, identifiers),
@@ -103,6 +105,7 @@ describe('SubmitWagerTransactionUseCase', () => {
       const result = await useCase.execute(command());
 
       const stored = store.transaction(result.transactionId);
+
       expect(stored?.payloadHash).toBe(hashWagerTransactionPayload(command()));
       expect(stored?.idempotencyKey).toBe('provider-a:transaction-1');
       expect(stored?.createdAt).toEqual(submittedAt);
@@ -162,6 +165,7 @@ describe('SubmitWagerTransactionUseCase', () => {
 
     it('answers with the balance of the original moment, not the current one', async () => {
       const original = await useCase.execute(command());
+
       await useCase.execute(
         command({
           idempotencyKey: 'provider-a:transaction-2',
@@ -223,6 +227,7 @@ describe('SubmitWagerTransactionUseCase', () => {
 
     it('refuses the same external transaction under another key and keeps nothing', async () => {
       await useCase.execute(command());
+
       const messagesBefore = store.outboxMessages.length;
 
       const error = await rejectionOf(

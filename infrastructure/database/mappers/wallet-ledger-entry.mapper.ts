@@ -1,8 +1,8 @@
 import type { InferEntity } from '@mikro-orm/postgresql';
-import { Money } from '../../../src/core/domain/money/money.js';
 import type { LedgerDirection } from '../../../src/modules/wallet/domain/ledger-direction.js';
 import { WalletLedgerEntry } from '../../../src/modules/wallet/domain/wallet-ledger-entry.js';
 import type { WalletLedgerEntryRecord } from '../records/wallet-ledger-entry.record.js';
+import { moneyFromColumns } from './money-columns.js';
 
 export type WalletLedgerEntryRow = InferEntity<typeof WalletLedgerEntryRecord>;
 
@@ -14,10 +14,10 @@ export function walletLedgerEntryToRow(
     walletId: entry.walletId,
     transactionId: entry.transactionId,
     direction: entry.direction,
-    amount: entry.money.toJSON().amount,
+    amount: entry.money.amount,
     currency: entry.money.currency,
-    balanceBefore: entry.balanceBefore.toJSON().amount,
-    balanceAfter: entry.balanceAfter.toJSON().amount,
+    balanceBefore: entry.balanceBefore.amount,
+    balanceAfter: entry.balanceAfter.amount,
     walletVersion: entry.walletVersion,
     createdAt: entry.createdAt,
   };
@@ -26,16 +26,17 @@ export function walletLedgerEntryToRow(
 export function walletLedgerEntryFromRow(
   row: WalletLedgerEntryRow,
 ): WalletLedgerEntry {
-  const money = (amount: string) =>
-    Money.from({ amount, currency: row.currency });
+  const moneyInRowCurrency = (amount: string) =>
+    moneyFromColumns(amount, row.currency);
+
   return WalletLedgerEntry.rehydrate({
     id: row.id,
     walletId: row.walletId,
     transactionId: row.transactionId,
     direction: row.direction as LedgerDirection,
-    money: money(row.amount),
-    balanceBefore: money(row.balanceBefore),
-    balanceAfter: money(row.balanceAfter),
+    money: moneyInRowCurrency(row.amount),
+    balanceBefore: moneyInRowCurrency(row.balanceBefore),
+    balanceAfter: moneyInRowCurrency(row.balanceAfter),
     walletVersion: row.walletVersion,
     createdAt: row.createdAt,
   });

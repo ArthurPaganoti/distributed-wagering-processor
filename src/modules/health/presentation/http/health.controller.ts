@@ -6,9 +6,27 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { CheckReadinessUseCase } from '../../application/use-cases/check-readiness.use-case.js';
 import { Public } from '../../../../core/presentation/http/authentication/public.decorator.js';
-import { LivenessResponse, ReadinessResponse } from './health.responses.js';
+import type { DependencyHealthReport } from '../../application/ports/dependency-health-check.port.js';
+import { CheckReadinessUseCase } from '../../application/use-cases/check-readiness.use-case.js';
+import {
+  type DependencyStatusResponse,
+  LivenessResponse,
+  ReadinessResponse,
+} from './health.responses.js';
+
+function toDependencyStatusResponse(
+  report: DependencyHealthReport,
+): DependencyStatusResponse {
+  const { dependency, details } = report;
+  const status = report.healthy ? 'up' : 'down';
+
+  if (details !== undefined) {
+    return { dependency, status, details };
+  }
+
+  return { dependency, status };
+}
 
 @ApiTags('health')
 @Public()
@@ -67,18 +85,15 @@ export class HealthController {
   async ready(
     @Res({ passthrough: true }) response: Response,
   ): Promise<ReadinessResponse> {
-    const readiness = await this.checkReadiness.execute();
+    const { ready, dependencies } = await this.checkReadiness.execute();
 
-    response.status(
-      readiness.ready ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE,
-    );
+    response.status(ready ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE);
+
     return {
-      status: readiness.ready ? 'ready' : 'not_ready',
-      dependencies: readiness.dependencies.map((report) => ({
-        dependency: report.dependency,
-        status: report.healthy ? 'up' : 'down',
-        ...(report.details === undefined ? {} : { details: report.details }),
-      })),
+      status: ready ? 'ready' : 'not_ready',
+      dependencies: dependencies.map((report) =>
+        toDependencyStatusResponse(report),
+      ),
     };
   }
 }

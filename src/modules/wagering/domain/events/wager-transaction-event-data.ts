@@ -1,6 +1,6 @@
 import type { MoneyProps } from '../../../../core/domain/money/money.js';
-import type { WagerTransaction } from '../wager-transaction.js';
 import type { WagerTransactionKind } from '../wager-transaction-kind.js';
+import type { WagerTransaction } from '../wager-transaction.js';
 
 export interface WagerTransactionEventData {
   readonly transactionId: string;

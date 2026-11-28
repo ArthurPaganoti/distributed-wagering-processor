@@ -83,3 +83,12 @@ export const wagerTransactionKindPolicies: Readonly<
     allowsZeroAmount: false,
   },
 };
+
+const allKinds = Object.values(WagerTransactionKind);
+
+export const submittableKinds: readonly WagerTransactionKind[] =
+  allKinds.filter((kind) => wagerTransactionKindPolicies[kind].submittable);
+
+export const reversalKinds: readonly WagerTransactionKind[] = allKinds.filter(
+  (kind) => wagerTransactionKindPolicies[kind].reversal,
+);

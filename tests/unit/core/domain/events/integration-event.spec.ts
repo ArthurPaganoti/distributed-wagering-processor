@@ -73,8 +73,18 @@ describe('IntegrationEvent', () => {
 
     expect(JSON.stringify(event)).toBe(JSON.stringify(event.toJSON()));
     expect(JSON.stringify(event)).toBe(
-      '{"eventId":"event-1","eventType":"ExampleHappened","aggregateId":"aggregate-1","correlationId":"correlation-1","causationId":"message-1","occurredAt":"2026-11-28T15:00:00.000Z","version":3,"data":{"value":"something"}}',
+      '{"eventId":"event-1","eventType":"ExampleHappened","aggregateId":"aggregate-1","correlationId":"correlation-1","occurredAt":"2026-11-28T15:00:00.000Z","version":3,"data":{"value":"something"},"causationId":"message-1"}',
     );
+  });
+
+  it('gives the envelope a copy of the data that cannot change the event', () => {
+    const event = ExampleHappened.from('something', context);
+    const envelope = event.toJSON();
+
+    (envelope.data as { value: string }).value = 'changed';
+
+    expect(event.data).toEqual({ value: 'something' });
+    expect(event.toJSON().data).toEqual({ value: 'something' });
   });
 
   it('keeps its own copy of the date', () => {

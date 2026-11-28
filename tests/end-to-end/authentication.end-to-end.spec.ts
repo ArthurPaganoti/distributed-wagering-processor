@@ -1,3 +1,5 @@
+import { Controller, Get, type INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import {
   afterEach,
   beforeAll,
@@ -6,8 +8,6 @@ import {
   expect,
   it,
 } from 'bun:test';
-import { Controller, Get, type INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import {
   type CallerIdentity,
@@ -62,11 +62,14 @@ async function startApplication(
     imports: [RootModule],
     controllers: [AuthenticationProbeController],
   });
+
   if (providerIdentity) {
     builder.overrideProvider(ProviderIdentityPort).useValue(providerIdentity);
   }
+
   const testingModule = await builder.compile();
   const application = testingModule.createNestApplication({ logger: false });
+
   return application.init();
 }
 
@@ -75,6 +78,7 @@ describe('Authentication', () => {
 
   beforeAll(async () => {
     const objectRelationalMapper = await createTestObjectRelationalMapper();
+
     await objectRelationalMapper.close(true);
   });
 

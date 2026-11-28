@@ -1,6 +1,7 @@
 import { Injectable, type NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { IdentifierGeneratorPort } from '../../../application/ports/identifier-generator.port.js';
+import { isBoundedNonBlankText } from '../validation/bounded-text.js';
 
 export const correlationIdHeader = 'x-correlation-id';
 export const maximumCorrelationIdLength = 128;
@@ -13,6 +14,7 @@ export function correlationIdOf(request: CorrelatedRequest): string {
   if (request.correlationId === undefined) {
     throw new Error('The correlation id middleware did not run');
   }
+
   return request.correlationId;
 }
 
@@ -25,15 +27,17 @@ export class CorrelationIdMiddleware implements NestMiddleware {
     response: Response,
     next: NextFunction,
   ): void {
-    const received = request.headers[correlationIdHeader];
-    const correlationId =
-      typeof received === 'string' &&
-      received.trim().length > 0 &&
-      received.length <= maximumCorrelationIdLength
-        ? received
-        : this.identifiers.generate();
+    const receivedCorrelationId = request.headers[correlationIdHeader];
+    const correlationId = isBoundedNonBlankText(
+      receivedCorrelationId,
+      maximumCorrelationIdLength,
+    )
+      ? receivedCorrelationId
+      : this.identifiers.generate();
+
     request.correlationId = correlationId;
     response.setHeader(correlationIdHeader, correlationId);
+
     next();
   }
 }

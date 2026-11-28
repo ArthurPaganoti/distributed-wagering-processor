@@ -2,6 +2,11 @@ import { CurrencyMismatchError } from './errors/currency-mismatch.error.js';
 import { InvalidCurrencyError } from './errors/invalid-currency.error.js';
 import { InvalidMoneyAmountError } from './errors/invalid-money-amount.error.js';
 import { MoneyAmountOutOfRangeError } from './errors/money-amount-out-of-range.error.js';
+import {
+  decimalPlaces,
+  maximumMinorUnits,
+  minorUnitsPerMajorUnit,
+} from './money-limits.js';
 
 export interface MoneyProps {
   readonly amount: string;
@@ -10,15 +15,16 @@ export interface MoneyProps {
 
 const amountPattern = /^(\d{1,18})(?:\.(\d{1,2}))?$/;
 const currencyPattern = /^[A-Z]{3}$/;
-const minorUnitsPerMajorUnit = 100n;
-const maximumMinorUnits = 99999999999999999999n;
 
 export class Money {
   private constructor(
     private readonly minorUnits: bigint,
     readonly currency: string,
   ) {
-    if (minorUnits > maximumMinorUnits || minorUnits < -maximumMinorUnits) {
+    const isOutOfRange =
+      minorUnits > maximumMinorUnits || minorUnits < -maximumMinorUnits;
+
+    if (isOutOfRange) {
       throw new MoneyAmountOutOfRangeError(this.formatAmount());
     }
   }
@@ -36,11 +42,13 @@ export class Money {
 
   add(other: Money): Money {
     this.assertSameCurrency(other);
+
     return new Money(this.minorUnits + other.minorUnits, this.currency);
   }
 
   subtract(other: Money): Money {
     this.assertSameCurrency(other);
+
     return new Money(this.minorUnits - other.minorUnits, this.currency);
   }
 
@@ -62,6 +70,7 @@ export class Money {
 
   isLessThan(other: Money): boolean {
     this.assertSameCurrency(other);
+
     return this.minorUnits < other.minorUnits;
   }
 
@@ -71,12 +80,16 @@ export class Money {
     );
   }
 
+  get amount(): string {
+    return this.formatAmount();
+  }
+
   toJSON(): MoneyProps {
-    return { amount: this.formatAmount(), currency: this.currency };
+    return { amount: this.amount, currency: this.currency };
   }
 
   toString(): string {
-    return `${this.formatAmount()} ${this.currency}`;
+    return `${this.amount} ${this.currency}`;
   }
 
   private assertSameCurrency(other: Money): void {
@@ -86,13 +99,15 @@ export class Money {
   }
 
   private formatAmount(): string {
-    const sign = this.minorUnits < 0n ? '-' : '';
-    const absoluteMinorUnits =
-      this.minorUnits < 0n ? -this.minorUnits : this.minorUnits;
+    const isNegative = this.isNegative();
+    const absoluteMinorUnits = isNegative ? -this.minorUnits : this.minorUnits;
+
     const wholeUnits = absoluteMinorUnits / minorUnitsPerMajorUnit;
-    const cents = (absoluteMinorUnits % minorUnitsPerMajorUnit)
-      .toString()
-      .padStart(2, '0');
+    const fractionalUnits = absoluteMinorUnits % minorUnitsPerMajorUnit;
+
+    const sign = isNegative ? '-' : '';
+    const cents = fractionalUnits.toString().padStart(decimalPlaces, '0');
+
     return `${sign}${wholeUnits.toString()}.${cents}`;
   }
 
@@ -100,19 +115,28 @@ export class Money {
     if (typeof amount !== 'string') {
       throw new InvalidMoneyAmountError(amount);
     }
+
     const match = amountPattern.exec(amount);
-    if (!match) {
+
+    if (match === null) {
       throw new InvalidMoneyAmountError(amount);
     }
-    const wholeUnits = BigInt(match[1] ?? '0');
-    const cents = BigInt((match[2] ?? '').padEnd(2, '0'));
-    return wholeUnits * minorUnitsPerMajorUnit + cents;
+
+    const [, wholePart = '0', fractionalPart = ''] = match;
+    const wholeUnits = BigInt(wholePart);
+    const fractionalUnits = BigInt(fractionalPart.padEnd(decimalPlaces, '0'));
+
+    return wholeUnits * minorUnitsPerMajorUnit + fractionalUnits;
   }
 
   private static parseCurrency(currency: unknown): string {
-    if (typeof currency !== 'string' || !currencyPattern.test(currency)) {
+    const isValidCurrency =
+      typeof currency === 'string' && currencyPattern.test(currency);
+
+    if (!isValidCurrency) {
       throw new InvalidCurrencyError(currency);
     }
+
     return currency;
   }
 }

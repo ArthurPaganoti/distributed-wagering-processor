@@ -1,6 +1,17 @@
-import type { ApiBodyOptions } from '@nestjs/swagger';
-import { z } from 'zod';
-import { InvalidRequestError } from './invalid-request.error.js';
+import type { z } from 'zod';
+import {
+  type InvalidField,
+  InvalidRequestError,
+} from './invalid-request.error.js';
+
+const fieldPathSeparator = '.';
+
+export function invalidFieldsOf(error: z.ZodError): InvalidField[] {
+  return error.issues.map((issue) => ({
+    field: issue.path.map(String).join(fieldPathSeparator),
+    message: issue.message,
+  }));
+}
 
 export function parseRequest<Schema extends z.ZodType>(
   schema: Schema,
@@ -8,23 +19,13 @@ export function parseRequest<Schema extends z.ZodType>(
   part: string,
 ): z.infer<Schema> {
   const result = schema.safeParse(value);
+
   if (!result.success) {
     throw new InvalidRequestError(
       `The ${part} of the request is invalid`,
-      result.error.issues.map((issue) => ({
-        field: issue.path.map(String).join('.'),
-        message: issue.message,
-      })),
+      invalidFieldsOf(result.error),
     );
   }
+
   return result.data;
-}
-
-export type OpenApiSchema = Extract<
-  ApiBodyOptions,
-  { schema: unknown }
->['schema'];
-
-export function openApiSchemaOf(schema: z.ZodType): OpenApiSchema {
-  return z.toJSONSchema(schema, { target: 'openapi-3.0' }) as OpenApiSchema;
 }

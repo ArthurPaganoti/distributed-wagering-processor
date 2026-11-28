@@ -3,7 +3,8 @@ export class InvalidConfigurationError extends Error {
 
   constructor(problems: readonly string[]) {
     super(`Invalid environment configuration: ${problems.join('; ')}`);
-    this.name = 'InvalidConfigurationError';
+
+    this.name = new.target.name;
     this.problems = problems;
   }
 }

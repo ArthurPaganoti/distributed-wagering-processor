@@ -59,7 +59,10 @@ export class WalletsController {
       parameters,
       'path',
     );
-    return toWalletResponse(await this.getWallet.execute(walletId));
+
+    const wallet = await this.getWallet.execute(walletId);
+
+    return toWalletResponse(wallet);
   }
 
   @Get(':walletId/ledger')
@@ -104,18 +107,23 @@ export class WalletsController {
       'path',
     );
     const { cursor, limit } = parseRequest(ledgerQuerySchema, query, 'query');
+
+    const afterWalletVersion =
+      cursor === undefined ? undefined : decodeLedgerCursor(cursor);
+    const pageSize = limit ?? defaultLedgerPageSize;
+
     const page = await this.listWalletLedger.execute({
       walletId,
-      afterWalletVersion:
-        cursor === undefined ? undefined : decodeLedgerCursor(cursor),
-      limit: limit ?? defaultLedgerPageSize,
+      afterWalletVersion,
+      limit: pageSize,
     });
-    return {
-      items: page.entries.map((entry) => toLedgerEntryResponse(entry)),
-      nextCursor:
-        page.nextAfterWalletVersion === undefined
-          ? null
-          : encodeLedgerCursor(page.nextAfterWalletVersion),
-    };
+
+    const items = page.entries.map((entry) => toLedgerEntryResponse(entry));
+    const nextCursor =
+      page.nextAfterWalletVersion === undefined
+        ? null
+        : encodeLedgerCursor(page.nextAfterWalletVersion);
+
+    return { items, nextCursor };
   }
 }

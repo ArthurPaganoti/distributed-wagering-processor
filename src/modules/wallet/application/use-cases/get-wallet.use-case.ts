@@ -7,9 +7,11 @@ export class GetWalletUseCase {
 
   async execute(walletId: string): Promise<Wallet> {
     const wallet = await this.wallets.findById(walletId);
+
     if (wallet === undefined) {
       throw new WalletNotFoundError(walletId);
     }
+
     return wallet;
   }
 }

@@ -1,5 +1,5 @@
-import { Module, type OnApplicationShutdown } from '@nestjs/common';
 import { SQSClient } from '@aws-sdk/client-sqs';
+import { Module, type OnApplicationShutdown } from '@nestjs/common';
 import { AwsConfiguration } from '../configuration/aws/aws-configuration.js';
 import { createQueueClient } from './create-queue-client.js';
 

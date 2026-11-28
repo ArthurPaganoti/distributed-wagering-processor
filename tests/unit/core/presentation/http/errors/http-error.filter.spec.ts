@@ -1,12 +1,4 @@
 import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-} from 'bun:test';
-import {
   type ArgumentsHost,
   BadRequestException,
   HttpException,
@@ -16,11 +8,19 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'bun:test';
 import { TemporarilyUnavailableError } from '../../../../../../src/core/application/errors/temporarily-unavailable.error.js';
 import { HttpErrorFilter } from '../../../../../../src/core/presentation/http/errors/http-error.filter.js';
 import {
   httpStatusByErrorCode,
-  retryAfterInSeconds,
+  retryAfterSeconds,
 } from '../../../../../../src/core/presentation/http/errors/http-status-by-error-code.js';
 import { InvalidRequestError } from '../../../../../../src/core/presentation/http/validation/invalid-request.error.js';
 import { InvalidTransactionStateError } from '../../../../../../src/modules/wagering/domain/errors/invalid-transaction-state.error.js';
@@ -43,10 +43,12 @@ function filter(exception: unknown) {
     },
     status: (status: number) => {
       captured.status = status;
+
       return response;
     },
     json: (body: unknown) => {
       captured.body = body;
+
       return response;
     },
   };
@@ -115,7 +117,7 @@ describe('HttpErrorFilter', () => {
       );
 
       expect(result.status).toBe(HttpStatus.SERVICE_UNAVAILABLE);
-      expect(result.headers['Retry-After']).toBe(String(retryAfterInSeconds));
+      expect(result.headers['Retry-After']).toBe(String(retryAfterSeconds));
       expect(result.body).toEqual({
         code: 'TEMPORARILY_UNAVAILABLE',
         message: 'The database is temporarily unavailable',

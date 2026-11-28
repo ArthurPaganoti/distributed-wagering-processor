@@ -1,8 +1,10 @@
+import { eventContextFactory } from '../../../../core/application/event-context-factory.js';
 import type { ClockPort } from '../../../../core/application/ports/clock.port.js';
 import type { IdentifierGeneratorPort } from '../../../../core/application/ports/identifier-generator.port.js';
 import type { Money } from '../../../../core/domain/money/money.js';
 import { OutboxMessage } from '../../../../core/domain/outbox/outbox-message.js';
 import { WalletBalanceChanged } from '../../../wallet/domain/events/wallet-balance-changed.event.js';
+import type { WalletLedgerEntry } from '../../../wallet/domain/wallet-ledger-entry.js';
 import { Wallet } from '../../../wallet/domain/wallet.js';
 import { WagerTransactionProcessed } from '../../domain/events/wager-transaction-processed.event.js';
 import {
@@ -10,11 +12,22 @@ import {
   WagerTransaction,
 } from '../../domain/wager-transaction.js';
 import { hashWagerTransactionPayload } from '../hash-wager-transaction-payload.js';
-import type { WageringUnitOfWorkPort } from '../ports/wagering-unit-of-work.port.js';
+import type {
+  WageringRepositories,
+  WageringUnitOfWorkPort,
+} from '../ports/wagering-unit-of-work.port.js';
 
 export interface OpenWalletCommand {
   readonly playerId: string;
   readonly initialBalance: Money;
+  readonly correlationId: string;
+}
+
+interface Opening {
+  readonly wallet: Wallet;
+  readonly entry: WalletLedgerEntry;
+  readonly transactionId: string;
+  readonly openedAt: Date;
   readonly correlationId: string;
 }
 
@@ -29,6 +42,7 @@ export class OpenWalletUseCase {
     const walletId = this.identifiers.generate();
     const openingTransactionId = this.identifiers.generate();
     const openedAt = this.clock.now();
+
     const { wallet, openingEntry } = Wallet.open({
       id: walletId,
       playerId: command.playerId,
@@ -39,45 +53,63 @@ export class OpenWalletUseCase {
         transactionId: openingTransactionId,
       },
     });
+
     return this.unitOfWork.run(async (repositories) => {
       await repositories.wallets.add(wallet);
-      if (openingEntry === undefined) {
-        return wallet;
+
+      if (openingEntry !== undefined) {
+        await this.recordOpening(repositories, {
+          wallet,
+          entry: openingEntry,
+          transactionId: openingTransactionId,
+          openedAt,
+          correlationId: command.correlationId,
+        });
       }
-      const openingProps = {
-        walletId,
-        playerId: command.playerId,
-        money: command.initialBalance,
-      };
-      const opening = WagerTransaction.createOpening({
-        ...openingProps,
-        id: openingTransactionId,
-        payloadHash: hashWagerTransactionPayload(
-          describeOpeningPayload(openingProps),
-        ),
-        createdAt: openedAt,
-      });
-      opening.markProcessed({
-        referenceTransactionId: undefined,
-        observedBalance: openingEntry.balanceAfter,
-        processedAt: openedAt,
-      });
-      await repositories.wagerTransactions.add(opening);
-      await repositories.wallets.appendLedgerEntry(openingEntry);
-      const eventContext = () => ({
-        eventId: this.identifiers.generate(),
-        correlationId: command.correlationId,
-        occurredAt: openedAt,
-      });
-      await repositories.outbox.add([
-        OutboxMessage.enqueue(
-          WagerTransactionProcessed.from(opening, eventContext()),
-        ),
-        OutboxMessage.enqueue(
-          WalletBalanceChanged.from(wallet, openingEntry, eventContext()),
-        ),
-      ]);
+
       return wallet;
     });
+  }
+
+  private async recordOpening(
+    repositories: WageringRepositories,
+    opening: Opening,
+  ): Promise<void> {
+    const { wallet, entry, openedAt } = opening;
+    const openingPayloadProps = {
+      walletId: wallet.id,
+      playerId: wallet.playerId,
+      money: entry.money,
+    };
+
+    const transaction = WagerTransaction.createOpening({
+      ...openingPayloadProps,
+      id: opening.transactionId,
+      payloadHash: hashWagerTransactionPayload(
+        describeOpeningPayload(openingPayloadProps),
+      ),
+      createdAt: openedAt,
+    });
+
+    transaction.markProcessed({
+      referenceTransactionId: undefined,
+      observedBalance: entry.balanceAfter,
+      processedAt: openedAt,
+    });
+
+    await repositories.wagerTransactions.add(transaction);
+    await repositories.wallets.appendLedgerEntry(entry);
+
+    const nextEventContext = eventContextFactory(
+      this.identifiers,
+      { correlationId: opening.correlationId, causationId: undefined },
+      openedAt,
+    );
+    const outboxMessages = [
+      WagerTransactionProcessed.from(transaction, nextEventContext()),
+      WalletBalanceChanged.from(wallet, entry, nextEventContext()),
+    ].map((event) => OutboxMessage.enqueue(event));
+
+    await repositories.outbox.add(outboxMessages);
   }
 }

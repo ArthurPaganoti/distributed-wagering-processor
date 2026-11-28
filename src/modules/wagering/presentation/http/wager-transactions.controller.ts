@@ -23,8 +23,8 @@ import {
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { authenticatedProviderIdOf } from '../../../../core/presentation/http/authentication/authenticated-provider-id-of.js';
 import type { AuthenticatedRequest } from '../../../../core/presentation/http/authentication/authentication.guard.js';
-import { authenticatedProviderIdOf } from '../../../../core/presentation/http/authentication/caller-identity.js';
 import { RequiredScopes } from '../../../../core/presentation/http/authentication/required-scopes.decorator.js';
 import {
   type CorrelatedRequest,
@@ -32,11 +32,9 @@ import {
 } from '../../../../core/presentation/http/correlation/correlation-id.middleware.js';
 import { ErrorResponse } from '../../../../core/presentation/http/errors/error.response.js';
 import { moneyFromRequest } from '../../../../core/presentation/http/money/money.schema.js';
+import { openApiSchemaOf } from '../../../../core/presentation/http/openapi/openapi-schema-of.js';
 import { ProtectedRouteDocumentation } from '../../../../core/presentation/http/openapi/protected-route-documentation.js';
-import {
-  openApiSchemaOf,
-  parseRequest,
-} from '../../../../core/presentation/http/validation/parse-request.js';
+import { parseRequest } from '../../../../core/presentation/http/validation/parse-request.js';
 import { GetWagerTransactionUseCase } from '../../application/use-cases/get-wager-transaction.use-case.js';
 import { SubmitWagerTransactionUseCase } from '../../application/use-cases/submit-wager-transaction.use-case.js';
 import {
@@ -114,27 +112,31 @@ export class WagerTransactionsController {
     type: ErrorResponse,
   })
   async submit(
-    @Headers(idempotencyKeyHeader) idempotencyKey: string | undefined,
+    @Headers(idempotencyKeyHeader)
+    idempotencyKeyHeaderValue: string | undefined,
     @Body() body: unknown,
     @Req() request: WageringRequest,
     @Res({ passthrough: true }) response: Response,
   ): Promise<SubmitWagerTransactionResponse> {
-    const key = idempotencyKeyOf(idempotencyKey);
+    const idempotencyKey = idempotencyKeyOf(idempotencyKeyHeaderValue);
     const payload = parseRequest(
       submitWagerTransactionBodySchema,
       body,
       'body',
     );
+
     const result = await this.submitWagerTransaction.execute({
       ...payload,
-      idempotencyKey: key,
+      idempotencyKey,
       money: moneyFromRequest(payload.money),
       referenceExternalTransactionId: payload.referenceExternalTransactionId,
       authenticatedProviderId: authenticatedProviderIdOf(request),
       correlationId: correlationIdOf(request),
       causationId: undefined,
     });
+
     response.status(httpStatusByTransactionStatus[result.status]);
+
     return toSubmitWagerTransactionResponse(result);
   }
 
@@ -164,11 +166,12 @@ export class WagerTransactionsController {
       parameters,
       'path',
     );
-    return toWagerTransactionResponse(
-      await this.getWagerTransaction.execute({
-        transactionId,
-        authenticatedProviderId: authenticatedProviderIdOf(request),
-      }),
-    );
+
+    const transaction = await this.getWagerTransaction.execute({
+      transactionId,
+      authenticatedProviderId: authenticatedProviderIdOf(request),
+    });
+
+    return toWagerTransactionResponse(transaction);
   }
 }

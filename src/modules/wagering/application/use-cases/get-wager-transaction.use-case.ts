@@ -12,13 +12,19 @@ export class GetWagerTransactionUseCase {
 
   async execute(query: GetWagerTransactionQuery): Promise<WagerTransaction> {
     const transaction = await this.transactions.findById(query.transactionId);
-    if (
-      transaction === undefined ||
-      (query.authenticatedProviderId !== undefined &&
-        transaction.providerId !== query.authenticatedProviderId)
-    ) {
+
+    if (transaction === undefined) {
       throw new WagerTransactionNotFoundError(query.transactionId);
     }
+
+    const belongsToAnotherProvider =
+      query.authenticatedProviderId !== undefined &&
+      transaction.providerId !== query.authenticatedProviderId;
+
+    if (belongsToAnotherProvider) {
+      throw new WagerTransactionNotFoundError(query.transactionId);
+    }
+
     return transaction;
   }
 }

@@ -26,7 +26,9 @@ afterAll(async () => {
 
 async function expectLedgerToMatchBalance(wallet: Wallet): Promise<void> {
   const summary = await application.inspector.ledgerSummary(wallet.id);
+
   expect(summary.ledgerBalance).toBe(summary.balance);
+
   if (summary.entries > 0) {
     expect(summary.lastBalanceAfter).toBe(summary.balance);
   }
@@ -48,12 +50,16 @@ describe('Submitting wager transactions against PostgreSQL', () => {
       expect(result.status).toBe(WagerTransactionStatus.Processed);
       expect(result.balance?.equals(brl('975.00'))).toBe(true);
       expect(result.idempotentReplay).toBe(false);
+
       const stored = await application.inspector.transaction(
         result.transactionId,
       );
+
       expect(stored?.['status']).toBe('PROCESSED');
       expect(stored?.['observed_balance']).toBe('975.00');
+
       const summary = await application.inspector.ledgerSummary(wallet.id);
+
       expect(summary.balance).toBe('975.00');
       expect(summary.version).toBe(2);
       expect(summary.debits).toBe(1);
@@ -76,15 +82,19 @@ describe('Submitting wager transactions against PostgreSQL', () => {
 
       expect(result.status).toBe(WagerTransactionStatus.Rejected);
       expect(result.failureCode).toBe(RejectionCode.InsufficientFunds);
+
       const stored = await application.inspector.transaction(
         result.transactionId,
       );
+
       expect(stored?.['failure_code']).toBe('INSUFFICIENT_FUNDS');
       expect(stored?.['observed_balance']).toBe('10.00');
       expect(
         await application.inspector.outboxEventTypes(result.transactionId),
       ).toEqual(['WagerTransactionRejected']);
+
       const summary = await application.inspector.ledgerSummary(wallet.id);
+
       expect(summary.balance).toBe('10.00');
       expect(summary.version).toBe(1);
       expect(summary.entries).toBe(1);
@@ -194,7 +204,9 @@ describe('Submitting wager transactions against PostgreSQL', () => {
       expect(rollbackOfRefund.balance?.equals(brl('75.00'))).toBe(true);
       expect(loss.status).toBe(WagerTransactionStatus.Processed);
       expect(loss.balance?.equals(brl('75.00'))).toBe(true);
+
       const summary = await application.inspector.ledgerSummary(wallet.id);
+
       expect(summary.balance).toBe('75.00');
       expect(summary.version).toBe(6);
       expect(summary.entries).toBe(6);
@@ -203,6 +215,7 @@ describe('Submitting wager transactions against PostgreSQL', () => {
 
     it('rejects a rollback that would overdraw the wallet with its own code', async () => {
       const wallet = await application.openWalletWith('0.00');
+
       await application.submitWagerTransaction.execute(
         application.command(wallet, {
           kind: WagerTransactionKind.Win,
@@ -259,6 +272,7 @@ describe('Submitting wager transactions against PostgreSQL', () => {
       const command = application.command(wallet);
       const original =
         await application.submitWagerTransaction.execute(command);
+
       await application.submitWagerTransaction.execute(
         application.command(wallet, {
           kind: WagerTransactionKind.Win,
@@ -270,7 +284,9 @@ describe('Submitting wager transactions against PostgreSQL', () => {
 
       expect(replay).toEqual({ ...original, idempotentReplay: true });
       expect(replay.balance?.equals(brl('75.00'))).toBe(true);
+
       const summary = await application.inspector.ledgerSummary(wallet.id);
+
       expect(summary.debits).toBe(1);
       expect(
         await application.inspector.outboxEventTypes(original.transactionId),
@@ -280,6 +296,7 @@ describe('Submitting wager transactions against PostgreSQL', () => {
     it('refuses the same key with a different payload', async () => {
       const wallet = await application.openWalletWith('100.00');
       const command = application.command(wallet);
+
       await application.submitWagerTransaction.execute(command);
 
       const error = await rejectionOf(
@@ -298,7 +315,9 @@ describe('Submitting wager transactions against PostgreSQL', () => {
     it('refuses the same external transaction under another key and keeps nothing', async () => {
       const wallet = await application.openWalletWith('100.00');
       const command = application.command(wallet);
+
       await application.submitWagerTransaction.execute(command);
+
       const outboxBefore =
         await application.inspector.countRows('outbox_messages');
 
@@ -321,6 +340,7 @@ describe('Submitting wager transactions against PostgreSQL', () => {
     it('scopes the key to the provider', async () => {
       const wallet = await application.openWalletWith('100.00');
       const command = application.command(wallet);
+
       await application.submitWagerTransaction.execute(command);
 
       const otherProvider = await application.submitWagerTransaction.execute({
@@ -354,11 +374,15 @@ describe('Submitting wager transactions against PostgreSQL', () => {
           WagerTransactionStatus.Processed,
           WagerTransactionStatus.Rejected,
         ]);
+
         const rejected = results.find(
           (result) => result.status === WagerTransactionStatus.Rejected,
         );
+
         expect(rejected?.failureCode).toBe(RejectionCode.InsufficientFunds);
+
         const summary = await application.inspector.ledgerSummary(wallet.id);
+
         expect(summary.balance).toBe('20.00');
         expect(summary.debits).toBe(1);
         await expectLedgerToMatchBalance(wallet);
@@ -381,11 +405,14 @@ describe('Submitting wager transactions against PostgreSQL', () => {
       expect(results.filter((result) => !result.idempotentReplay)).toHaveLength(
         1,
       );
+
       for (const result of results) {
         expect(result.status).toBe(WagerTransactionStatus.Processed);
         expect(result.balance?.equals(brl('75.00'))).toBe(true);
       }
+
       const summary = await application.inspector.ledgerSummary(wallet.id);
+
       expect(summary.balance).toBe('75.00');
       expect(summary.debits).toBe(1);
       expect(
@@ -407,6 +434,7 @@ describe('Submitting wager transactions against PostgreSQL', () => {
       const processed = results.filter(
         (result) => result.status === WagerTransactionStatus.Processed,
       );
+
       expect(processed).toHaveLength(10);
       expect(
         results.filter(
@@ -422,7 +450,9 @@ describe('Submitting wager transactions against PostgreSQL', () => {
           ),
         ),
       );
+
       const summary = await application.inspector.ledgerSummary(wallet.id);
+
       expect(summary.balance).toBe('0.00');
       expect(summary.version).toBe(11);
       await expectLedgerToMatchBalance(wallet);
@@ -445,6 +475,7 @@ describe('Submitting wager transactions against PostgreSQL', () => {
 
       for (const wallet of wallets) {
         const summary = await application.inspector.ledgerSummary(wallet.id);
+
         expect(summary.balance).toBe('30.00');
         expect(summary.debits).toBe(4);
         await expectLedgerToMatchBalance(wallet);
@@ -454,6 +485,7 @@ describe('Submitting wager transactions against PostgreSQL', () => {
     it('reverses a bet only once when two refunds arrive together', async () => {
       const wallet = await application.openWalletWith('100.00');
       const bet = application.command(wallet);
+
       await application.submitWagerTransaction.execute(bet);
 
       const results = await Promise.all(
@@ -476,7 +508,9 @@ describe('Submitting wager transactions against PostgreSQL', () => {
           (result) => result.status === WagerTransactionStatus.Rejected,
         )?.failureCode,
       ).toBe(RejectionCode.AlreadyReversed);
+
       const summary = await application.inspector.ledgerSummary(wallet.id);
+
       expect(summary.balance).toBe('100.00');
       expect(summary.credits).toBe(2);
     });

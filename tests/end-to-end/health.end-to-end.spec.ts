@@ -1,3 +1,5 @@
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import {
   afterEach,
   beforeAll,
@@ -6,8 +8,6 @@ import {
   expect,
   it,
 } from 'bun:test';
-import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import {
   type CallerIdentity,
@@ -27,12 +27,14 @@ async function startApplication(
   environmentOverrides: Record<string, string> = {},
 ): Promise<INestApplication> {
   Object.assign(process.env, environmentOverrides);
+
   const testingModule = await Test.createTestingModule({
     imports: [RootModule],
   })
     .overrideProvider(ProviderIdentityPort)
     .useValue(new RejectingProviderIdentity())
     .compile();
+
   return testingModule.createNestApplication({ logger: false }).init();
 }
 
@@ -41,6 +43,7 @@ describe('Health endpoints', () => {
 
   beforeAll(async () => {
     const objectRelationalMapper = await createTestObjectRelationalMapper();
+
     await objectRelationalMapper.close(true);
   });
 

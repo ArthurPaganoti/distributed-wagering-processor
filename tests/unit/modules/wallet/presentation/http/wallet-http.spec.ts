@@ -2,8 +2,8 @@ import { describe, expect, it } from 'bun:test';
 import { Money } from '../../../../../../src/core/domain/money/money.js';
 import { InvalidRequestError } from '../../../../../../src/core/presentation/http/validation/invalid-request.error.js';
 import { LedgerDirection } from '../../../../../../src/modules/wallet/domain/ledger-direction.js';
-import { Wallet } from '../../../../../../src/modules/wallet/domain/wallet.js';
 import { WalletLedgerEntry } from '../../../../../../src/modules/wallet/domain/wallet-ledger-entry.js';
+import { Wallet } from '../../../../../../src/modules/wallet/domain/wallet.js';
 import {
   decodeLedgerCursor,
   encodeLedgerCursor,
@@ -28,6 +28,7 @@ function cursorFailure(cursor: string): InvalidRequestError {
   } catch (error) {
     return error as InvalidRequestError;
   }
+
   throw new Error('Expected the cursor to be refused');
 }
 

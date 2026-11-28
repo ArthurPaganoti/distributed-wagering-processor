@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs';
+import type { MikroORM } from '@mikro-orm/postgresql';
 import {
   afterAll,
   beforeAll,
@@ -6,8 +8,6 @@ import {
   expect,
   it,
 } from 'bun:test';
-import { readdirSync } from 'node:fs';
-import type { MikroORM } from '@mikro-orm/postgresql';
 import { migrationsPath } from '../../../infrastructure/database/mikro-orm.options.js';
 import { createTestObjectRelationalMapper } from '../../support/test-database.js';
 
@@ -30,6 +30,7 @@ async function databaseTimezoneSetting(
     WHERE setrole = 0
       AND setdatabase = (SELECT oid FROM pg_database WHERE datname = current_database())
   `);
+
   return rows.flatMap((row) => row.setconfig);
 }
 
@@ -87,6 +88,7 @@ describe('Database migrations', () => {
 
     const executedMigrations =
       await objectRelationalMapper.migrator.getExecuted();
+
     expect(executedMigrations).toHaveLength(0);
   });
 
@@ -98,6 +100,7 @@ describe('Database migrations', () => {
 
     const executedMigrations =
       await objectRelationalMapper.migrator.getExecuted();
+
     expect(
       executedMigrations.map((migration) => migration.name).sort(),
     ).toEqual(migrationNamesInFolder());
@@ -129,6 +132,7 @@ describe('Database migrations', () => {
     async function insertRejectedTransaction(): Promise<void> {
       const connection = objectRelationalMapper.em.getConnection();
       const walletId = crypto.randomUUID();
+
       await connection.execute(
         `INSERT INTO wallets (id, player_id, currency, balance, version, created_at, updated_at)
          VALUES (?, ?, 'BRL', 0, 1, now(), now())`,
@@ -160,6 +164,7 @@ describe('Database migrations', () => {
         .execute<{ total: number }[]>(
           "SELECT count(*)::int AS total FROM wager_transactions WHERE failure_code = 'WALLET_OWNER_MISMATCH'",
         );
+
       expect(rows[0]?.total).toBe(1);
     });
 
@@ -183,6 +188,7 @@ describe('Database migrations', () => {
 
       const executedMigrations =
         await objectRelationalMapper.migrator.getExecuted();
+
       expect(
         executedMigrations.map((migration) => migration.name),
       ).not.toContain('Migration20261128130023_add_wallet_owner_mismatch_code');

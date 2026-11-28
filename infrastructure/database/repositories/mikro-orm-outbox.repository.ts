@@ -13,6 +13,7 @@ export class MikroOrmOutboxRepository extends OutboxRepositoryPort {
     if (messages.length === 0) {
       return;
     }
+
     await this.entityManager.insertMany(
       OutboxMessageRecord,
       messages.map((message) => outboxMessageToRow(message)),

@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import {
+  configurationOrThrow,
   type Environment,
   type EnvironmentParseResult,
+  mapEnvironment,
   networkPort,
-  parseEnvironment,
   requiredText,
 } from '../environment/environment-validation.js';
-import { InvalidConfigurationError } from '../errors/invalid-configuration.error.js';
 
 const databaseEnvironmentSchema = z.object({
   POSTGRES_HOST: requiredText,
@@ -28,28 +28,21 @@ export class DatabaseConfiguration {
   static parse(
     environment: Environment,
   ): EnvironmentParseResult<DatabaseConfiguration> {
-    const result = parseEnvironment(databaseEnvironmentSchema, environment);
-    if (!result.success) {
-      return result;
-    }
-
-    return {
-      success: true,
-      data: new DatabaseConfiguration(
-        result.data.POSTGRES_HOST,
-        result.data.POSTGRES_PORT,
-        result.data.POSTGRES_USER,
-        result.data.POSTGRES_PASSWORD,
-        result.data.POSTGRES_DB,
-      ),
-    };
+    return mapEnvironment(
+      databaseEnvironmentSchema,
+      environment,
+      (parsed) =>
+        new DatabaseConfiguration(
+          parsed.POSTGRES_HOST,
+          parsed.POSTGRES_PORT,
+          parsed.POSTGRES_USER,
+          parsed.POSTGRES_PASSWORD,
+          parsed.POSTGRES_DB,
+        ),
+    );
   }
 
   static fromEnvironment(environment: Environment): DatabaseConfiguration {
-    const result = DatabaseConfiguration.parse(environment);
-    if (!result.success) {
-      throw new InvalidConfigurationError(result.problems);
-    }
-    return result.data;
+    return configurationOrThrow(DatabaseConfiguration.parse(environment));
   }
 }

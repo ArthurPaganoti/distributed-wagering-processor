@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { InvalidConfigurationError } from '../../../../../infrastructure/configuration/errors/invalid-configuration.error.js';
 import { DatabaseConfiguration } from '../../../../../infrastructure/configuration/database/database-configuration.js';
+import { InvalidConfigurationError } from '../../../../../infrastructure/configuration/errors/invalid-configuration.error.js';
 
 const validEnvironment: Readonly<Record<string, string>> = {
   POSTGRES_HOST: 'localhost',
@@ -20,6 +20,7 @@ function problemsOf(
   environment: Readonly<Record<string, string | undefined>>,
 ): readonly string[] {
   const result = DatabaseConfiguration.parse(environment);
+
   return result.success ? [] : result.problems;
 }
 
@@ -29,6 +30,7 @@ describe('DatabaseConfiguration', () => {
       const result = DatabaseConfiguration.parse(validEnvironment);
 
       expect(result.success).toBe(true);
+
       if (result.success) {
         expect(result.data.host).toBe('localhost');
         expect(result.data.port).toBe(5432);

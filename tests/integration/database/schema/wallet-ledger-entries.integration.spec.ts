@@ -20,6 +20,7 @@ async function processedBetWithoutEntry(
     observed_balance: '75.00',
     processed_at: new Date(),
   });
+
   return bet.id;
 }
 
@@ -53,6 +54,7 @@ describe('wallet_ledger_entries table', () => {
     it('accepts a chain of entries that matches the wallet balance', async () => {
       await database.inRolledBackTransaction(async (session) => {
         const wallet = await session.openWallet('100.00');
+
         await session.moveBalance(wallet, {
           kind: 'BET',
           direction: 'DEBIT',
@@ -71,10 +73,12 @@ describe('wallet_ledger_entries table', () => {
         });
 
         await session.checkDeferredConstraints();
+
         const rows = await session.execute(
           'SELECT balance, version FROM wallets WHERE id = $1',
           [wallet.id],
         );
+
         expect(rows[0]).toEqual({ balance: '70.00', version: 3 });
       });
     });
@@ -82,6 +86,7 @@ describe('wallet_ledger_entries table', () => {
     it('accepts the first entry of a wallet opened with zero balance at version two', async () => {
       await database.inRolledBackTransaction(async (session) => {
         const wallet = await session.insertWallet();
+
         await session.moveBalance(wallet, {
           kind: 'WIN',
           direction: 'CREDIT',
@@ -98,6 +103,7 @@ describe('wallet_ledger_entries table', () => {
     it('accepts a debit that takes the balance exactly to zero', async () => {
       await database.inRolledBackTransaction(async (session) => {
         const wallet = await session.openWallet('100.00');
+
         await session.moveBalance(wallet, {
           kind: 'BET',
           direction: 'DEBIT',
@@ -244,6 +250,7 @@ describe('wallet_ledger_entries table', () => {
       await database.inRolledBackTransaction(async (session) => {
         const wallet = await session.openWallet('100.00');
         const betId = await processedBetWithoutEntry(session, wallet);
+
         await session.insertLedgerEntry(debitEntry(wallet, betId));
 
         const error = await databaseError(
@@ -267,6 +274,7 @@ describe('wallet_ledger_entries table', () => {
         const wallet = await session.openWallet('100.00');
         const firstBetId = await processedBetWithoutEntry(session, wallet);
         const secondBetId = await processedBetWithoutEntry(session, wallet);
+
         await session.insertLedgerEntry(debitEntry(wallet, firstBetId));
 
         const error = await databaseError(
@@ -364,10 +372,13 @@ describe('wallet_ledger_entries table', () => {
     it('refuses an entry that the wallet never reached', async () => {
       await database.inRolledBackTransaction(async (session) => {
         const wallet = await session.openWallet('100.00');
+
         await session.execute(
           'SET CONSTRAINTS wallets_balance_matches_ledger IMMEDIATE',
         );
+
         const betId = await processedBetWithoutEntry(session, wallet);
+
         await session.insertLedgerEntry(debitEntry(wallet, betId));
 
         const error = await databaseError(session.checkDeferredConstraints());

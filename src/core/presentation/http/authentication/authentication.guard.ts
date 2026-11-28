@@ -11,6 +11,10 @@ import {
   type CallerIdentity,
   ProviderIdentityPort,
 } from '../../../application/ports/provider-identity.port.js';
+import {
+  forbiddenCode,
+  unauthenticatedCode,
+} from '../errors/http-status-by-error-code.js';
 import { publicRouteMetadataKey } from './public.decorator.js';
 import { requiredScopesMetadataKey } from './required-scopes.decorator.js';
 
@@ -29,27 +33,27 @@ export class AuthenticationGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const metadataTargets = [context.getHandler(), context.getClass()];
 
-    if (
-      this.reflector.getAllAndOverride<boolean>(
-        publicRouteMetadataKey,
-        metadataTargets,
-      )
-    ) {
+    const isPublicRoute = this.reflector.getAllAndOverride<boolean>(
+      publicRouteMetadataKey,
+      metadataTargets,
+    );
+
+    if (isPublicRoute) {
       return true;
     }
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const authorizationHeader = request.headers.authorization;
+    const receivedHeader = request.headers.authorization;
+    const authorizationHeader =
+      typeof receivedHeader === 'string' ? receivedHeader : undefined;
+
     const callerIdentity = await this.providerIdentity.authenticate({
-      authorizationHeader:
-        typeof authorizationHeader === 'string'
-          ? authorizationHeader
-          : undefined,
+      authorizationHeader,
     });
 
-    if (!callerIdentity) {
+    if (callerIdentity === undefined) {
       throw new UnauthorizedException({
-        code: 'AUTH_UNAUTHENTICATED',
+        code: unauthenticatedCode,
         message: 'Missing, invalid or expired credentials',
       });
     }
@@ -59,18 +63,20 @@ export class AuthenticationGuard implements CanActivate {
         requiredScopesMetadataKey,
         metadataTargets,
       ) ?? [];
+
     const missingScopes = requiredScopes.filter(
       (scope) => !callerIdentity.scopes.has(scope),
     );
 
     if (missingScopes.length > 0) {
       throw new ForbiddenException({
-        code: 'AUTH_FORBIDDEN',
+        code: forbiddenCode,
         message: `Missing required scopes: ${missingScopes.join(', ')}`,
       });
     }
 
     request.callerIdentity = callerIdentity;
+
     return true;
   }
 }

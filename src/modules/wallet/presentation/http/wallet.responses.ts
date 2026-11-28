@@ -4,8 +4,8 @@ import {
   toMoneyResponse,
 } from '../../../../core/presentation/http/money/money.response.js';
 import { LedgerDirection } from '../../domain/ledger-direction.js';
-import type { Wallet } from '../../domain/wallet.js';
 import type { WalletLedgerEntry } from '../../domain/wallet-ledger-entry.js';
+import type { Wallet } from '../../domain/wallet.js';
 
 export class WalletResponse {
   @ApiProperty({

@@ -1,12 +1,10 @@
-import {
-  type EntityManager,
-  UniqueConstraintViolationException,
-} from '@mikro-orm/postgresql';
+import { type EntityManager } from '@mikro-orm/postgresql';
 import { ExternalTransactionConflictError } from '../../../src/modules/wagering/application/errors/external-transaction-conflict.error.js';
 import { WagerTransactionRepositoryPort } from '../../../src/modules/wagering/application/ports/wager-transaction-repository.port.js';
-import type { WagerTransaction } from '../../../src/modules/wagering/domain/wager-transaction.js';
-import { WagerTransactionKind } from '../../../src/modules/wagering/domain/wager-transaction-kind.js';
+import { reversalKinds } from '../../../src/modules/wagering/domain/wager-transaction-kind-policy.js';
 import { WagerTransactionStatus } from '../../../src/modules/wagering/domain/wager-transaction-status.js';
+import type { WagerTransaction } from '../../../src/modules/wagering/domain/wager-transaction.js';
+import { isUniqueViolationOf } from '../is-unique-violation-of.js';
 import {
   wagerTransactionFromRow,
   wagerTransactionOutcomeToRow,
@@ -30,6 +28,7 @@ export class MikroOrmWagerTransactionRepository extends WagerTransactionReposito
         .ignore()
         .execute(),
     );
+
     return result.affectedRows === 1;
   }
 
@@ -68,8 +67,9 @@ export class MikroOrmWagerTransactionRepository extends WagerTransactionReposito
     const count = await this.entityManager.count(WagerTransactionRecord, {
       referenceTransactionId,
       status: WagerTransactionStatus.Processed,
-      kind: [WagerTransactionKind.Refund, WagerTransactionKind.Rollback],
+      kind: [...reversalKinds],
     });
+
     return count > 0;
   }
 
@@ -85,6 +85,7 @@ export class MikroOrmWagerTransactionRepository extends WagerTransactionReposito
         disableIdentityMap: true,
       },
     );
+
     return row === null ? undefined : wagerTransactionFromRow(row);
   }
 
@@ -95,16 +96,13 @@ export class MikroOrmWagerTransactionRepository extends WagerTransactionReposito
     try {
       return await insert();
     } catch (error) {
-      if (
-        error instanceof UniqueConstraintViolationException &&
-        (error as { constraint?: string }).constraint ===
-          externalTransactionConstraint
-      ) {
+      if (isUniqueViolationOf(error, externalTransactionConstraint)) {
         throw new ExternalTransactionConflictError(
           transaction.providerId,
           transaction.externalTransactionId,
         );
       }
+
       throw error;
     }
   }
