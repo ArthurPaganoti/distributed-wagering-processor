@@ -10,7 +10,7 @@ cada operação de uma rodada: uma aposta, um ganho, uma perda, um reembolso ou 
 operação anterior. O serviço aplica cada operação na carteira do jogador, a wallet, e guarda o
 histórico de tudo o que aconteceu.
 
-O que entendi do problema, de forma simples:
+O que entendi do problema:
 
 - **O mesmo pedido pode chegar mais de uma vez.** Um provedor reenvia quando não recebe a resposta,
   e uma fila entrega a mesma mensagem de novo. O serviço precisa reconhecer a repetição e devolver o
