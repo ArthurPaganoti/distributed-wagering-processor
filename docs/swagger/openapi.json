@@ -83,6 +83,675 @@
           "health"
         ]
       }
+    },
+    "/wallets": {
+      "post": {
+        "description": "Abre a wallet de um jogador numa moeda. Com saldo inicial maior que zero, grava junto, na mesma transação SQL, a transação interna OPENING e o lançamento CREDIT no ledger. Cada jogador tem no máximo uma wallet por moeda.",
+        "operationId": "WalletOpeningController_open",
+        "parameters": [
+          {
+            "name": "x-correlation-id",
+            "in": "header",
+            "description": "Liga os logs e os eventos deste pedido. Quando não vem, a API gera um e devolve no mesmo header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "playerId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "O jogador dono da wallet",
+                    "example": "0192f28f-5dc0-7d58-bdb2-814ad6a0f4a1"
+                  },
+                  "initialBalance": {
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "string",
+                        "description": "Valor decimal como texto, com até duas casas. Nunca como número",
+                        "example": "25.00"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "description": "Código ISO-4217 da moeda",
+                        "example": "BRL"
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "currency"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Valor em dinheiro"
+                  }
+                },
+                "required": [
+                  "playerId",
+                  "initialBalance"
+                ],
+                "additionalProperties": false,
+                "description": "A wallet a abrir"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "A wallet aberta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Corpo inválido: campo faltando ou a mais (INVALID_REQUEST), valor fora do formato (INVALID_AMOUNT), moeda fora do padrão (INVALID_CURRENCY) ou saldo negativo (NEGATIVE_INITIAL_BALANCE). Não adianta reenviar igual",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O jogador já tem uma wallet nessa moeda (WALLET_ALREADY_EXISTS)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Falha passageira de infraestrutura (TEMPORARILY_UNAVAILABLE). Pode reenviar o mesmo pedido depois do tempo do header Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Abre uma wallet",
+        "tags": [
+          "wallets"
+        ]
+      }
+    },
+    "/wallets/{walletId}": {
+      "get": {
+        "description": "Devolve o saldo atual e a versão da wallet.",
+        "operationId": "WalletsController_find",
+        "parameters": [
+          {
+            "name": "x-correlation-id",
+            "in": "header",
+            "description": "Liga os logs e os eventos deste pedido. Quando não vem, a API gera um e devolve no mesmo header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "walletId",
+            "required": true,
+            "in": "path",
+            "description": "Id da wallet, em UUID",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A wallet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "O id não é um UUID (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A wallet não existe (WALLET_NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Falha passageira de infraestrutura (TEMPORARILY_UNAVAILABLE). Pode reenviar o mesmo pedido depois do tempo do header Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Consulta uma wallet",
+        "tags": [
+          "wallets"
+        ]
+      }
+    },
+    "/wallets/{walletId}/ledger": {
+      "get": {
+        "description": "Devolve os lançamentos do mais antigo para o mais novo, em páginas. O cursor é opaco e estável: como os lançamentos nunca mudam, a mesma página sempre traz os mesmos lançamentos.",
+        "operationId": "WalletsController_ledger",
+        "parameters": [
+          {
+            "name": "x-correlation-id",
+            "in": "header",
+            "description": "Liga os logs e os eventos deste pedido. Quando não vem, a API gera um e devolve no mesmo header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Quantos lançamentos por página, de 1 a 100. O padrão é 50",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "O nextCursor da página anterior. Sem ele, a lista começa do início",
+            "schema": {}
+          },
+          {
+            "name": "walletId",
+            "required": true,
+            "in": "path",
+            "description": "Id da wallet, em UUID",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Uma página do ledger",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "O id não é um UUID, o limit está fora do intervalo (INVALID_REQUEST) ou o cursor não foi gerado pela API (INVALID_CURSOR)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A wallet não existe (WALLET_NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Falha passageira de infraestrutura (TEMPORARILY_UNAVAILABLE). Pode reenviar o mesmo pedido depois do tempo do header Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Lista o ledger de uma wallet",
+        "tags": [
+          "wallets"
+        ]
+      }
+    },
+    "/wagering/transactions": {
+      "post": {
+        "description": "Aplica a operação do provedor numa única transação SQL: trava a wallet, registra a idempotency key, aplica as regras e grava o saldo, o ledger e os eventos. Um pedido igual a um já processado devolve o resultado original, com idempotentReplay true. O status HTTP diz o que aconteceu, sem precisar ler a mensagem.",
+        "operationId": "WagerTransactionsController_submit",
+        "parameters": [
+          {
+            "name": "x-correlation-id",
+            "in": "header",
+            "description": "Liga os logs e os eventos deste pedido. Quando não vem, a API gera um e devolve no mesmo header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "description": "Chave de idempotência, única por provedor. O recomendado é {providerId}:{externalTransactionId}",
+            "schema": {
+              "type": "string",
+              "example": "provider-a:transaction-123"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "providerId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "O provedor de jogos que mandou a operação",
+                    "example": "provider-a"
+                  },
+                  "externalTransactionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "O id da operação no provedor",
+                    "example": "transaction-123"
+                  },
+                  "playerId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "O jogador dono da wallet",
+                    "example": "0192f28f-5dc0-7d58-bdb2-814ad6a0f4a1"
+                  },
+                  "walletId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "description": "A wallet que a operação movimenta",
+                    "example": "0192f291-27dd-7d3f-8071-5f8685deef37"
+                  },
+                  "roundId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "A rodada do jogo",
+                    "example": "round-987"
+                  },
+                  "gameId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "O jogo",
+                    "example": "fortune-chimp"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "BET",
+                      "WIN",
+                      "LOSS",
+                      "REFUND",
+                      "ROLLBACK"
+                    ],
+                    "description": "O tipo da operação. OPENING é interno e não pode ser enviado",
+                    "example": "BET"
+                  },
+                  "money": {
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "string",
+                        "description": "Valor decimal como texto, com até duas casas. Nunca como número",
+                        "example": "25.00"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "description": "Código ISO-4217 da moeda",
+                        "example": "BRL"
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "currency"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Valor em dinheiro"
+                  },
+                  "referenceExternalTransactionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "O id, no provedor, da operação referenciada. Obrigatório em REFUND e ROLLBACK, proibido em BET",
+                    "example": "transaction-100"
+                  }
+                },
+                "required": [
+                  "providerId",
+                  "externalTransactionId",
+                  "playerId",
+                  "walletId",
+                  "roundId",
+                  "gameId",
+                  "kind",
+                  "money"
+                ],
+                "additionalProperties": false,
+                "description": "A operação enviada pelo provedor"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Processada (PROCESSED). Também é a resposta de um replay de uma transação processada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmitWagerTransactionResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Aceita, esperando a transação referenciada chegar (PENDING_REFERENCE). Não precisa reenviar: um worker tenta de novo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmitWagerTransactionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Pedido inválido: header Idempotency-Key ausente (IDEMPOTENCY_KEY_REQUIRED), corpo fora do formato (INVALID_REQUEST), valor ou moeda inválidos (INVALID_AMOUNT, INVALID_CURRENCY) ou referência fora da regra do tipo (REFERENCE_REQUIRED, REFERENCE_NOT_ALLOWED, INVALID_TRANSACTION_AMOUNT). Nada é gravado; corrija antes de reenviar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O provedor do corpo não é o provedor autenticado (AUTH_PROVIDER_MISMATCH)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A wallet não existe (WALLET_NOT_FOUND). Nada é gravado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A idempotency key já foi usada com outro payload (IDEMPOTENCY_KEY_CONFLICT) ou o externalTransactionId já foi enviado com outra chave (EXTERNAL_TRANSACTION_CONFLICT). Não é replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rejeitada por regra de negócio (REJECTED), com o failureCode no corpo. A rejeição fica gravada, e reenviar devolve a mesma resposta. Também responde AMOUNT_OUT_OF_RANGE, sem gravar nada, quando o crédito passaria do maior saldo possível",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmitWagerTransactionResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Falha passageira de infraestrutura (TEMPORARILY_UNAVAILABLE). Pode reenviar o mesmo pedido depois do tempo do header Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Submete uma transação de aposta",
+        "tags": [
+          "wagering"
+        ]
+      }
+    },
+    "/wagering/transactions/{transactionId}": {
+      "get": {
+        "description": "Devolve a transação com o estado atual. Com a autenticação ligada, uma transação de outro provedor responde 404, para não revelar que o id existe.",
+        "operationId": "WagerTransactionsController_find",
+        "parameters": [
+          {
+            "name": "x-correlation-id",
+            "in": "header",
+            "description": "Liga os logs e os eventos deste pedido. Quando não vem, a API gera um e devolve no mesmo header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "transactionId",
+            "required": true,
+            "in": "path",
+            "description": "Id interno, em UUID",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A transação",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WagerTransactionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "O id não é um UUID (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A transação não existe (TRANSACTION_NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Falha passageira de infraestrutura (TEMPORARILY_UNAVAILABLE). Pode reenviar o mesmo pedido depois do tempo do header Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Consulta uma transação pelo id interno",
+        "tags": [
+          "wagering"
+        ]
+      }
+    },
+    "/providers/{providerId}/wagering/transactions/{externalTransactionId}": {
+      "get": {
+        "description": "Devolve a transação que o provedor enviou com esse externalTransactionId. Com a autenticação ligada, o provedor do caminho precisa ser o provedor autenticado.",
+        "operationId": "ProviderWagerTransactionsController_find",
+        "parameters": [
+          {
+            "name": "x-correlation-id",
+            "in": "header",
+            "description": "Liga os logs e os eventos deste pedido. Quando não vem, a API gera um e devolve no mesmo header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "externalTransactionId",
+            "required": true,
+            "in": "path",
+            "description": "O id da operação no provedor",
+            "schema": {}
+          },
+          {
+            "name": "providerId",
+            "required": true,
+            "in": "path",
+            "description": "O provedor",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A transação",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WagerTransactionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Algum parâmetro passa do tamanho máximo (INVALID_REQUEST)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O provedor do caminho não é o provedor autenticado (AUTH_PROVIDER_MISMATCH)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A transação não existe (TRANSACTION_NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Falha passageira de infraestrutura (TEMPORARILY_UNAVAILABLE). Pode reenviar o mesmo pedido depois do tempo do header Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Consulta uma transação pelo id do provedor",
+        "tags": [
+          "wagering"
+        ]
+      }
     }
   },
   "info": {
@@ -163,6 +832,400 @@
         "required": [
           "status",
           "dependencies"
+        ]
+      },
+      "InvalidFieldResponse": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "Caminho do campo inválido",
+            "example": "money.amount"
+          },
+          "message": {
+            "type": "string",
+            "description": "O que está errado no campo",
+            "example": "Invalid input: expected string, received number"
+          }
+        },
+        "required": [
+          "field",
+          "message"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Código estável e legível por máquina. É ele que diz se vale reenviar",
+            "example": "INVALID_REQUEST"
+          },
+          "message": {
+            "type": "string",
+            "description": "Explicação para quem lê, que pode mudar entre versões",
+            "example": "The body of the request is invalid"
+          },
+          "details": {
+            "description": "Os campos inválidos, quando o erro é de validação",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvalidFieldResponse"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "MoneyResponse": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "description": "Valor decimal como texto, sempre com duas casas",
+            "example": "975.00"
+          },
+          "currency": {
+            "type": "string",
+            "description": "Código ISO-4217 da moeda",
+            "example": "BRL"
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ]
+      },
+      "WalletResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Id da wallet",
+            "example": "0192f291-27dd-7d3f-8071-5f8685deef37"
+          },
+          "playerId": {
+            "type": "string",
+            "description": "O jogador dono da wallet",
+            "example": "0192f28f-5dc0-7d58-bdb2-814ad6a0f4a1"
+          },
+          "balance": {
+            "description": "Saldo atual",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "version": {
+            "type": "number",
+            "description": "Versão da wallet. Começa em 1 e sobe a cada movimento",
+            "example": 1
+          }
+        },
+        "required": [
+          "id",
+          "playerId",
+          "balance",
+          "version"
+        ]
+      },
+      "LedgerEntryResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Id do lançamento",
+            "example": "0192f2a0-1111-7aaa-8bbb-0123456789ab"
+          },
+          "transactionId": {
+            "type": "string",
+            "description": "A transação que causou o movimento",
+            "example": "0192f298-345e-7e38-af88-e43f851a819d"
+          },
+          "direction": {
+            "type": "string",
+            "description": "Para que lado o saldo andou",
+            "enum": [
+              "DEBIT",
+              "CREDIT"
+            ],
+            "example": "DEBIT"
+          },
+          "money": {
+            "description": "Valor do movimento",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "balanceBefore": {
+            "description": "Saldo antes do movimento",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "balanceAfter": {
+            "description": "Saldo depois do movimento",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "walletVersion": {
+            "type": "number",
+            "description": "Versão da wallet depois do movimento",
+            "example": 2
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "Quando o movimento aconteceu, em ISO-8601",
+            "example": "2026-11-28T15:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "transactionId",
+          "direction",
+          "money",
+          "balanceBefore",
+          "balanceAfter",
+          "walletVersion",
+          "createdAt"
+        ]
+      },
+      "LedgerPageResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "Os lançamentos, do mais antigo para o mais novo",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LedgerEntryResponse"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Cursor da próxima página, para mandar no parâmetro cursor. É null na última página",
+            "nullable": true,
+            "example": "eyJhZnRlcldhbGxldFZlcnNpb24iOjUwfQ"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "SubmitWagerTransactionResponse": {
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "description": "Id interno da transação",
+            "example": "0192f298-345e-7e38-af88-e43f851a819d"
+          },
+          "status": {
+            "type": "string",
+            "description": "O estado da transação",
+            "enum": [
+              "PENDING",
+              "PENDING_REFERENCE",
+              "PROCESSED",
+              "REJECTED",
+              "FAILED"
+            ],
+            "example": "PROCESSED"
+          },
+          "balance": {
+            "description": "O saldo observado quando a transação terminou. É null enquanto ela espera a referência",
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "failureCode": {
+            "type": "string",
+            "description": "O código da rejeição ou da falha. É null quando não houve",
+            "enum": [
+              "INSUFFICIENT_FUNDS",
+              "REVERSAL_WOULD_OVERDRAW",
+              "REFERENCE_NOT_FOUND",
+              "REFERENCE_MISMATCH",
+              "REFERENCE_NOT_PROCESSED",
+              "INVALID_REFERENCE_KIND",
+              "ALREADY_REVERSED",
+              "AMOUNT_MISMATCH",
+              "CURRENCY_MISMATCH",
+              "WALLET_OWNER_MISMATCH",
+              "PROCESSING_FAILED"
+            ],
+            "nullable": true,
+            "example": null
+          },
+          "idempotentReplay": {
+            "type": "boolean",
+            "description": "true quando a resposta é a de um pedido igual que já tinha sido processado",
+            "example": false
+          }
+        },
+        "required": [
+          "transactionId",
+          "status",
+          "balance",
+          "failureCode",
+          "idempotentReplay"
+        ]
+      },
+      "WagerTransactionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Id interno da transação",
+            "example": "0192f298-345e-7e38-af88-e43f851a819d"
+          },
+          "providerId": {
+            "type": "string",
+            "description": "O provedor",
+            "example": "provider-a"
+          },
+          "externalTransactionId": {
+            "type": "string",
+            "description": "O id da operação no provedor",
+            "example": "transaction-123"
+          },
+          "playerId": {
+            "type": "string",
+            "description": "O jogador",
+            "example": "0192f28f-5dc0-7d58-bdb2-814ad6a0f4a1"
+          },
+          "walletId": {
+            "type": "string",
+            "description": "A wallet",
+            "example": "0192f291-27dd-7d3f-8071-5f8685deef37"
+          },
+          "roundId": {
+            "type": "string",
+            "description": "A rodada",
+            "example": "round-987"
+          },
+          "gameId": {
+            "type": "string",
+            "description": "O jogo",
+            "example": "fortune-chimp"
+          },
+          "kind": {
+            "type": "string",
+            "description": "O tipo da operação",
+            "enum": [
+              "OPENING",
+              "BET",
+              "WIN",
+              "LOSS",
+              "REFUND",
+              "ROLLBACK"
+            ],
+            "example": "BET"
+          },
+          "money": {
+            "description": "O valor da operação",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "referenceExternalTransactionId": {
+            "type": "string",
+            "description": "O id, no provedor, da operação referenciada",
+            "nullable": true,
+            "example": null
+          },
+          "referenceTransactionId": {
+            "type": "string",
+            "description": "O id interno da operação referenciada, quando resolvida",
+            "nullable": true,
+            "example": null
+          },
+          "status": {
+            "type": "string",
+            "description": "O estado da transação",
+            "enum": [
+              "PENDING",
+              "PENDING_REFERENCE",
+              "PROCESSED",
+              "REJECTED",
+              "FAILED"
+            ],
+            "example": "PROCESSED"
+          },
+          "failureCode": {
+            "type": "string",
+            "description": "O código da rejeição ou da falha",
+            "enum": [
+              "INSUFFICIENT_FUNDS",
+              "REVERSAL_WOULD_OVERDRAW",
+              "REFERENCE_NOT_FOUND",
+              "REFERENCE_MISMATCH",
+              "REFERENCE_NOT_PROCESSED",
+              "INVALID_REFERENCE_KIND",
+              "ALREADY_REVERSED",
+              "AMOUNT_MISMATCH",
+              "CURRENCY_MISMATCH",
+              "WALLET_OWNER_MISMATCH",
+              "PROCESSING_FAILED"
+            ],
+            "nullable": true,
+            "example": null
+          },
+          "balance": {
+            "description": "O saldo observado quando a transação terminou",
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "Quando a transação foi recebida, em ISO-8601",
+            "example": "2026-11-28T15:00:00.000Z"
+          },
+          "processedAt": {
+            "type": "string",
+            "description": "Quando a transação foi processada, em ISO-8601",
+            "nullable": true,
+            "example": "2026-11-28T15:00:00.010Z"
+          }
+        },
+        "required": [
+          "id",
+          "providerId",
+          "externalTransactionId",
+          "playerId",
+          "walletId",
+          "roundId",
+          "gameId",
+          "kind",
+          "money",
+          "referenceExternalTransactionId",
+          "referenceTransactionId",
+          "status",
+          "failureCode",
+          "balance",
+          "createdAt",
+          "processedAt"
         ]
       }
     }

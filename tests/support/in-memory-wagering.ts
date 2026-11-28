@@ -3,6 +3,7 @@ import { IdentifierGeneratorPort } from '../../src/core/application/ports/identi
 import { OutboxRepositoryPort } from '../../src/core/application/ports/outbox-repository.port.js';
 import type { OutboxMessage } from '../../src/core/domain/outbox/outbox-message.js';
 import { ExternalTransactionConflictError } from '../../src/modules/wagering/application/errors/external-transaction-conflict.error.js';
+import { WagerTransactionReaderPort } from '../../src/modules/wagering/application/ports/wager-transaction-reader.port.js';
 import { WagerTransactionRepositoryPort } from '../../src/modules/wagering/application/ports/wager-transaction-repository.port.js';
 import {
   type WageringRepositories,
@@ -16,6 +17,7 @@ import { WagerTransactionKind } from '../../src/modules/wagering/domain/wager-tr
 import { WagerTransactionStatus } from '../../src/modules/wagering/domain/wager-transaction-status.js';
 import { ConcurrentWalletUpdateError } from '../../src/modules/wallet/application/errors/concurrent-wallet-update.error.js';
 import { WalletAlreadyExistsError } from '../../src/modules/wallet/application/errors/wallet-already-exists.error.js';
+import { WalletReaderPort } from '../../src/modules/wallet/application/ports/wallet-reader.port.js';
 import { WalletRepositoryPort } from '../../src/modules/wallet/application/ports/wallet-repository.port.js';
 import {
   Wallet,
@@ -308,5 +310,51 @@ export class InMemoryWageringUnitOfWork extends WageringUnitOfWorkPort {
       this.store.contents = snapshot;
       throw error;
     }
+  }
+}
+
+export class InMemoryWalletReader extends WalletReaderPort {
+  constructor(private readonly store: InMemoryWageringStore) {
+    super();
+  }
+
+  findById(walletId: string): Promise<Wallet | undefined> {
+    return Promise.resolve(this.store.wallet(walletId));
+  }
+
+  listLedgerEntries(
+    walletId: string,
+    afterWalletVersion: number,
+    limit: number,
+  ): Promise<WalletLedgerEntry[]> {
+    return Promise.resolve(
+      this.store.ledgerEntries
+        .filter(
+          (entry) =>
+            entry.walletId === walletId &&
+            entry.walletVersion > afterWalletVersion,
+        )
+        .toSorted((left, right) => left.walletVersion - right.walletVersion)
+        .slice(0, limit),
+    );
+  }
+}
+
+export class InMemoryWagerTransactionReader extends WagerTransactionReaderPort {
+  constructor(private readonly store: InMemoryWageringStore) {
+    super();
+  }
+
+  findById(transactionId: string): Promise<WagerTransaction | undefined> {
+    return Promise.resolve(this.store.transaction(transactionId));
+  }
+
+  findByExternalTransactionId(
+    providerId: string,
+    externalTransactionId: string,
+  ): Promise<WagerTransaction | undefined> {
+    return new InMemoryWagerTransactionRepository(
+      this.store,
+    ).findByExternalTransactionId(providerId, externalTransactionId);
   }
 }

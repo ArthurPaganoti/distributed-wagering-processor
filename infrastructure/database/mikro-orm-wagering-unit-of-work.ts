@@ -6,6 +6,7 @@ import {
 import { MikroOrmOutboxRepository } from './repositories/mikro-orm-outbox.repository.js';
 import { MikroOrmWagerTransactionRepository } from './repositories/mikro-orm-wager-transaction.repository.js';
 import { MikroOrmWalletRepository } from './repositories/mikro-orm-wallet.repository.js';
+import { translateTransientFailure } from './translate-transient-failure.js';
 
 export class MikroOrmWageringUnitOfWork extends WageringUnitOfWorkPort {
   constructor(private readonly objectRelationalMapper: MikroORM) {
@@ -15,16 +16,18 @@ export class MikroOrmWageringUnitOfWork extends WageringUnitOfWorkPort {
   async run<Result>(
     work: (repositories: WageringRepositories) => Promise<Result>,
   ): Promise<Result> {
-    return this.objectRelationalMapper.em
-      .fork()
-      .transactional(async (entityManager) =>
-        work({
-          wallets: new MikroOrmWalletRepository(entityManager),
-          wagerTransactions: new MikroOrmWagerTransactionRepository(
-            entityManager,
-          ),
-          outbox: new MikroOrmOutboxRepository(entityManager),
-        }),
-      );
+    return translateTransientFailure(() =>
+      this.objectRelationalMapper.em
+        .fork()
+        .transactional(async (entityManager) =>
+          work({
+            wallets: new MikroOrmWalletRepository(entityManager),
+            wagerTransactions: new MikroOrmWagerTransactionRepository(
+              entityManager,
+            ),
+            outbox: new MikroOrmOutboxRepository(entityManager),
+          }),
+        ),
+    );
   }
 }

@@ -19,7 +19,10 @@ import {
   walletFromRow,
   walletToRow,
 } from '../../../../../infrastructure/database/mappers/wallet.mapper.js';
-import { walletLedgerEntryToRow } from '../../../../../infrastructure/database/mappers/wallet-ledger-entry.mapper.js';
+import {
+  walletLedgerEntryFromRow,
+  walletLedgerEntryToRow,
+} from '../../../../../infrastructure/database/mappers/wallet-ledger-entry.mapper.js';
 
 function brl(amount: string): Money {
   return Money.from({ amount, currency: 'BRL' });
@@ -88,6 +91,51 @@ describe('wallet ledger entry mapper', () => {
       walletVersion: 2,
       createdAt,
     });
+  });
+});
+
+describe('wallet ledger entry mapper when reading', () => {
+  it('rebuilds the entry with exact amounts in the currency of the row', () => {
+    const entry = walletLedgerEntryFromRow({
+      id: 'entry-1',
+      walletId: 'wallet-1',
+      transactionId: 'transaction-1',
+      direction: 'CREDIT',
+      amount: '0.10',
+      currency: 'USD',
+      balanceBefore: '999999999999999999.89',
+      balanceAfter: '999999999999999999.99',
+      walletVersion: 7,
+      createdAt,
+    });
+
+    expect(entry.id).toBe('entry-1');
+    expect(entry.walletId).toBe('wallet-1');
+    expect(entry.transactionId).toBe('transaction-1');
+    expect(entry.direction).toBe(LedgerDirection.Credit);
+    expect(entry.money.toJSON()).toEqual({ amount: '0.10', currency: 'USD' });
+    expect(entry.balanceBefore.toJSON().amount).toBe('999999999999999999.89');
+    expect(entry.balanceAfter.toJSON().amount).toBe('999999999999999999.99');
+    expect(entry.walletVersion).toBe(7);
+    expect(entry.createdAt).toEqual(createdAt);
+    expect(entry.isBalanced()).toBe(true);
+  });
+
+  it('writes back the same row it read', () => {
+    const row = {
+      id: 'entry-1',
+      walletId: 'wallet-1',
+      transactionId: 'transaction-1',
+      direction: 'DEBIT',
+      amount: '25.00',
+      currency: 'BRL',
+      balanceBefore: '100.00',
+      balanceAfter: '75.00',
+      walletVersion: 2,
+      createdAt,
+    };
+
+    expect(walletLedgerEntryToRow(walletLedgerEntryFromRow(row))).toEqual(row);
   });
 });
 

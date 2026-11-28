@@ -69,9 +69,15 @@ describe('OpenAPI documentation', () => {
       .expect(200);
 
     expect(response.body.info.title).toBe('Distributed Wagering Processor');
-    expect(Object.keys(response.body.paths)).toEqual([
+    expect(Object.keys(response.body.paths).sort()).toEqual([
       '/health/live',
       '/health/ready',
+      '/providers/{providerId}/wagering/transactions/{externalTransactionId}',
+      '/wagering/transactions',
+      '/wagering/transactions/{transactionId}',
+      '/wallets',
+      '/wallets/{walletId}',
+      '/wallets/{walletId}/ledger',
     ]);
   });
 
@@ -81,6 +87,16 @@ describe('OpenAPI documentation', () => {
     expect(
       Object.keys(document.paths['/health/ready']?.get?.responses ?? {}),
     ).toEqual(['200', '503']);
+  });
+
+  it('documents a different status for each outcome of a submission', () => {
+    const document = createOpenApiDocument(application);
+
+    expect(
+      Object.keys(
+        document.paths['/wagering/transactions']?.post?.responses ?? {},
+      ).sort(),
+    ).toEqual(['200', '202', '400', '403', '404', '409', '422', '503']);
   });
 
   it('documents every route with a summary, a description and a description for each response', () => {
