@@ -19,6 +19,7 @@ Explicação detalhada de cada parte do projeto. O resumo das decisões fica no
 | [Ambiente local](architecture/local-environment.md) | Docker Compose, MiniStack, filas, versões e portas |
 | [Estrutura do código](architecture/code-structure.md) | Arquitetura hexagonal, camadas e pastas |
 | [Money](architecture/money.md) | Como o dinheiro é representado, validado e calculado |
+| [Wallet e ledger](architecture/wallet-and-ledger.md) | Saldo, versão, lançamentos do ledger e o que é recusado |
 | [Configuração](architecture/configuration.md) | Variáveis de ambiente e validação na inicialização |
 | [Banco de dados e migrations](architecture/database-and-migrations.md) | MikroORM e migrations reversíveis |
 | [Health checks e documentação da API](architecture/health-and-api-documentation.md) | `/health/live`, `/health/ready` e o Swagger |

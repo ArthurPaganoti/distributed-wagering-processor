@@ -72,8 +72,8 @@ permitido, e só o módulo raiz e os pontos de entrada (`main.ts` e `export-open
 isso, para montar a aplicação.
 
 As pastas vão aparecendo conforme o código delas é escrito. Hoje já existem o `core/` (`Money`, erros
-de domínio, autenticação e Swagger) e o módulo `health/`; `wallet/` e `wagering/` nascem com o
-domínio.
+de domínio, autenticação e Swagger), o módulo `health/` e o domínio de `wallet/` (`Wallet` e
+`WalletLedgerEntry`); `wagering/` nasce com o domínio das apostas.
 
 Dentro de cada pasta de `infrastructure/`, o arquivo `*.module.ts` fica na raiz da pasta, e o
 resto vai para subpastas conforme cresce: os erros em `errors/` e cada parte em uma pasta

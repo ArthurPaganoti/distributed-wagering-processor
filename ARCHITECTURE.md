@@ -67,6 +67,29 @@ e vira `Money` de novo, sem passar por `number` em nenhum momento.
 
 Detalhes: [docs/architecture/money.md](docs/architecture/money.md)
 
+## Wallet e ledger
+
+A `Wallet` guarda o saldo, e o ledger guarda cada movimento que prova esse saldo. O saldo só muda
+por `debit` ou `credit`, e os dois sempre devolvem o lançamento correspondente, com o saldo antes
+e depois. Assim, saldo e ledger nunca se separam.
+
+A wallet nasce com `version` 1, e a versão sobe a cada movimento. Saldo negativo, outra moeda e
+valor zero são recusados, e nada muda quando uma operação é recusada. Com saldo inicial maior que
+zero, a abertura já devolve o lançamento `CREDIT` da transação interna `OPENING`.
+
+O lançamento é imutável de verdade: confere a própria conta ao ser criado, não tem nada que possa
+mudar e é congelado. Ele guarda a versão da wallet depois do movimento, que no banco vai ter um
+`UNIQUE` para barrar lost update mesmo que o lock falhe.
+
+A wallet só conhece `InsufficientFundsError`. Quem transforma isso em `INSUFFICIENT_FUNDS` (aposta)
+ou `REVERSAL_WOULD_OVERDRAW` (reversão) é o caso de uso de apostas, para que `wallet/` não conheça
+`wagering/`.
+
+A regra de no máximo uma wallet por jogador e moeda vai ficar no banco, com um `UNIQUE (player_id,
+currency)`, porque só ele enxerga todas as wallets, inclusive entre várias instâncias.
+
+Detalhes: [docs/architecture/wallet-and-ledger.md](docs/architecture/wallet-and-ledger.md)
+
 ## Configuração
 
 Toda a configuração vem de variáveis de ambiente, listadas no `.env.example`. Um único `.env`
