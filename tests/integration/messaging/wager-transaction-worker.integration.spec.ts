@@ -1,6 +1,14 @@
 import { DeleteMessageCommand, type SQSClient } from '@aws-sdk/client-sqs';
 import type { LoggerService } from '@nestjs/common';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from 'bun:test';
 import { SqsQueuePoller } from '../../../infrastructure/messaging/sqs-queue-poller.js';
 import { SystemClock } from '../../../infrastructure/system/system-clock.js';
 import { TimeOrderedIdentifierGenerator } from '../../../infrastructure/system/time-ordered-identifier-generator.js';
@@ -21,6 +29,10 @@ import {
 import { WageringTestApplication } from '../../support/wagering-test-application.js';
 
 const maximumReceiveCount = 3;
+const queueWaitingTestTimeoutMilliseconds = 30_000;
+
+setDefaultTimeout(queueWaitingTestTimeoutMilliseconds);
+
 const silentLogger: LoggerService = {
   log: () => undefined,
   warn: () => undefined,

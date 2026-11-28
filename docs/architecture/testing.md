@@ -13,6 +13,11 @@ Nos testes de integração e end-to-end, nada de banco ou fila é substituído p
 com o Postgres e o MiniStack do `docker-compose.yml`, como o desafio exige. Só os testes de unidade
 dos casos de uso usam repositórios em memória, explicados abaixo.
 
+Testes que esperam a fila de propósito, como o que espera a mensagem voltar depois da visibilidade,
+têm um limite de tempo explícito, maior que os 5 segundos padrão do Bun. Um desses testes levava
+perto de 5 segundos e chegou a estourar o limite com o MiniStack ocupado, sem nenhum defeito no
+código. Por isso o arquivo dos testes do worker define 30 segundos para todos os seus testes.
+
 Todos os testes ficam em `tests/`, um tipo por pasta: `tests/unit/`, `tests/integration/` e
 `tests/end-to-end/`. O que eles compartilham fica em `tests/support/`. Os testes de unidade seguem o
 mesmo caminho do código que testam, então é fácil achar o teste de qualquer arquivo.
