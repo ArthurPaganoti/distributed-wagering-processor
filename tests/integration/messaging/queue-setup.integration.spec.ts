@@ -1,5 +1,7 @@
 import {
+  CreateQueueCommand,
   DeleteMessageCommand,
+  DeleteQueueCommand,
   GetQueueAttributesCommand,
   GetQueueUrlCommand,
   ReceiveMessageCommand,
@@ -82,8 +84,71 @@ function uniqueText(prefix: string): string {
   return `${prefix}-${crypto.randomUUID()}`;
 }
 
+const copiedAttributeNames = [
+  'FifoQueue',
+  'ContentBasedDeduplication',
+  'VisibilityTimeout',
+  'MessageRetentionPeriod',
+] as const;
+
+interface RedrivePolicy {
+  readonly deadLetterTargetArn: string;
+  readonly maxReceiveCount: number | string;
+}
+
+const temporaryQueueNames: string[] = [];
+
+async function temporaryCopyOf(
+  queueName: string,
+  extraAttributes: Record<string, string> = {},
+): Promise<string> {
+  const attributes = await queueAttributes(queueName);
+  const copiedAttributes = Object.fromEntries(
+    copiedAttributeNames
+      .filter((name) => attributes[name] !== undefined)
+      .map((name) => [name, String(attributes[name])]),
+  );
+  const copyName = `${uniqueText('test-queue-copy')}.fifo`;
+
+  await queueClient.send(
+    new CreateQueueCommand({
+      QueueName: copyName,
+      Attributes: { ...copiedAttributes, ...extraAttributes },
+    }),
+  );
+  temporaryQueueNames.push(copyName);
+
+  return copyName;
+}
+
+async function temporaryCopyWithDeadLetterQueue(): Promise<{
+  queueName: string;
+  deadLetterQueueName: string;
+}> {
+  const deadLetterQueueName = await temporaryCopyOf(deadLetterQueue);
+  const deadLetterAttributes = await queueAttributes(deadLetterQueueName);
+  const originalPolicy = JSON.parse(
+    String((await queueAttributes(wagerTransactionsQueue))['RedrivePolicy']),
+  ) as RedrivePolicy;
+  const redrivePolicy: RedrivePolicy = {
+    deadLetterTargetArn: String(deadLetterAttributes['QueueArn']),
+    maxReceiveCount: originalPolicy.maxReceiveCount,
+  };
+  const queueName = await temporaryCopyOf(wagerTransactionsQueue, {
+    RedrivePolicy: JSON.stringify(redrivePolicy),
+  });
+
+  return { queueName, deadLetterQueueName };
+}
+
 describe('Queue setup', () => {
-  afterAll(() => {
+  afterAll(async () => {
+    for (const queueName of temporaryQueueNames) {
+      await queueClient.send(
+        new DeleteQueueCommand({ QueueUrl: await queueUrl(queueName) }),
+      );
+    }
+
     queueClient.destroy();
   });
 
@@ -122,14 +187,15 @@ describe('Queue setup', () => {
     expect(attributes.MessageRetentionPeriod).toBe('1209600');
   });
 
-  it('delivers a message only once when it is sent twice with the same deduplication id', async () => {
+  it('delivers a message only once when it is sent twice with the same deduplication id to a queue configured like the events queue', async () => {
+    const eventsQueueCopy = await temporaryCopyOf(wageringEventsQueue);
     const body = uniqueText('deduplication');
     const deduplicationId = uniqueText('deduplication-id');
 
     for (const attempt of [1, 2]) {
       await queueClient.send(
         new SendMessageCommand({
-          QueueUrl: await queueUrl(wageringEventsQueue),
+          QueueUrl: await queueUrl(eventsQueueCopy),
           MessageBody: body,
           MessageGroupId: uniqueText(`group-${attempt}`),
           MessageDeduplicationId: deduplicationId,
@@ -138,12 +204,12 @@ describe('Queue setup', () => {
     }
 
     const firstDelivery = await receiveMessageWithBody(
-      wageringEventsQueue,
+      eventsQueueCopy,
       body,
       30,
     );
     const secondDelivery = await receiveMessageWithBody(
-      wageringEventsQueue,
+      eventsQueueCopy,
       body,
       30,
     );
@@ -152,16 +218,17 @@ describe('Queue setup', () => {
     expect(secondDelivery).toBeUndefined();
 
     if (firstDelivery) {
-      await deleteMessage(wageringEventsQueue, firstDelivery.receiptHandle);
+      await deleteMessage(eventsQueueCopy, firstDelivery.receiptHandle);
     }
   }, 20000);
 
-  it('moves a message to the dead letter queue once it exceeds the maximum receive count', async () => {
+  it('moves a message to the dead letter queue once it exceeds the maximum receive count, in queues configured like the real ones', async () => {
+    const copies = await temporaryCopyWithDeadLetterQueue();
     const body = uniqueText('dead-letter');
 
     await queueClient.send(
       new SendMessageCommand({
-        QueueUrl: await queueUrl(wagerTransactionsQueue),
+        QueueUrl: await queueUrl(copies.queueName),
         MessageBody: body,
         MessageGroupId: uniqueText('group'),
         MessageDeduplicationId: uniqueText('deduplication-id'),
@@ -169,22 +236,18 @@ describe('Queue setup', () => {
     );
 
     for (const receiveAttempt of [1, 2, 3, 4, 5]) {
-      const delivery = await receiveMessageWithBody(
-        wagerTransactionsQueue,
-        body,
-        0,
-      );
+      const delivery = await receiveMessageWithBody(copies.queueName, body, 0);
 
       expect(delivery, `receive attempt ${receiveAttempt}`).toBeDefined();
     }
 
     const deliveryAfterLimit = await receiveMessageWithBody(
-      wagerTransactionsQueue,
+      copies.queueName,
       body,
       0,
     );
     const deadLetterDelivery = await receiveMessageWithBody(
-      deadLetterQueue,
+      copies.deadLetterQueueName,
       body,
       30,
     );
@@ -193,7 +256,10 @@ describe('Queue setup', () => {
     expect(deadLetterDelivery).toBeDefined();
 
     if (deadLetterDelivery) {
-      await deleteMessage(deadLetterQueue, deadLetterDelivery.receiptHandle);
+      await deleteMessage(
+        copies.deadLetterQueueName,
+        deadLetterDelivery.receiptHandle,
+      );
     }
   }, 30000);
 
