@@ -90,6 +90,31 @@ currency)`, porque só ele enxerga todas as wallets, inclusive entre várias ins
 
 Detalhes: [docs/architecture/wallet-and-ledger.md](docs/architecture/wallet-and-ledger.md)
 
+## Transação de aposta
+
+A `WagerTransaction` nasce em `PENDING` e termina em `PROCESSED`, `REJECTED` ou `FAILED`, podendo
+passar por `PENDING_REFERENCE` enquanto espera a transação que ela referencia. As transições ficam
+numa tabela, e um estado terminal nunca muda: tentar é erro de programação.
+
+As regras de cada tipo ficam num mapa de políticas, e não em `if` espalhados:
+- `BET` debita;
+- `WIN` credita;
+- `LOSS` não mexe no saldo;
+- `REFUND` credita e só reverte `BET`;
+- `ROLLBACK` faz o inverso da referência e reverte `BET`, `WIN` ou `REFUND`.
+
+O `OPENING` é interno, tem uma factory própria e é recusado se vier de um provedor.
+
+A referência precisa ser do mesmo provedor, jogador, wallet e rodada, ter um tipo permitido, a mesma
+moeda e, nas reversões, o mesmo valor. Toda rejeição carrega um código estável, e uma referência só
+pode ser revertida uma vez, por qualquer tipo de reversão. Essa é uma interpretação mais estrita
+que a do desafio, para impedir que um `REFUND` e um `ROLLBACK` da mesma aposta creditem duas vezes.
+
+A transação guarda o saldo observado, para o replay devolver o resultado original sem recalcular.
+O hash de idempotência sai de um JSON canônico só com os campos de negócio, com as chaves ordenadas.
+
+Detalhes: [docs/architecture/wager-transaction.md](docs/architecture/wager-transaction.md)
+
 ## Configuração
 
 Toda a configuração vem de variáveis de ambiente, listadas no `.env.example`. Um único `.env`

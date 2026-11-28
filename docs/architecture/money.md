@@ -93,4 +93,7 @@ legível por máquina:
 | `InvalidCurrencyError` | `INVALID_CURRENCY` |
 | `CurrencyMismatchError` | `CURRENCY_MISMATCH` |
 
-Esses códigos vão compor a taxonomia de `failureCode` das transações.
+`INVALID_AMOUNT` e `INVALID_CURRENCY` são erros de entrada: o pedido nem chega a virar transação.
+`CURRENCY_MISMATCH` também é um código de rejeição de transação, usado quando a moeda da operação é
+diferente da moeda da wallet ou da referência. Os códigos de rejeição estão em
+[transação de aposta](wager-transaction.md#códigos-de-falha).
